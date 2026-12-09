@@ -1,0 +1,5 @@
+fastapi[standard]
+PyJWT
+hvac
+httpx
+pytest

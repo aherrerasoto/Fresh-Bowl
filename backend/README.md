@@ -1,186 +1,67 @@
-# Fresh Bowl – Backend
+# Fresh Bowl – Backend (microservicios)
 
-## 1. Descripción del proyecto
-
-Fresh Bowl es una aplicación para un local de ensaladas personalizadas. El backend proporciona los servicios necesarios para gestionar ingredientes, clientes, pedidos, pagos y autenticación.
-
-La API fue desarrollada con **Python y FastAPI**, utilizando SQLAlchemy para la persistencia de datos y SQLite como base de datos de desarrollo.
-
-## 2. Tecnologías utilizadas
-
-- Python 3.13
-- FastAPI: desarrollo de servicios REST.
-- SQLAlchemy: gestión de la base de datos.
-- SQLite: persistencia de datos durante el desarrollo.
-- JWT: autenticación mediante tokens.
-- Cookies HttpOnly: almacenamiento del token de acceso.
-- pwdlib y Argon2: protección de contraseñas.
-- Strawberry GraphQL: consultas y agregación de información.
-- HashiCorp Vault: integración preparada para la gestión de secretos.
-- Docker Compose: configuración de despliegue preparada.
-- Pytest: ejecución de pruebas automatizadas.
-
-## 3. Estructura del proyecto
+Sistema para un local de ensaladas personalizadas. El backend se compone de **cuatro servicios de dominio** (Identity, Inventory, Orders, Payments), un servicio **GraphQL** de agregación y un **API Gateway**, cada uno como proceso autónomo con sus propios datos y secretos.
 
 ```text
-backend/
-│
-├── app/
-│   ├── auth/
-│   ├── clients/
-│   ├── core/
-│   ├── gateway/
-│   ├── graphql/
-│   ├── inventory/
-│   ├── orders/
-│   ├── payments/
-│   └── main.py
-│
-├── docs/
-│   ├── ADR-001-decisiones-arquitectura.md
-│   ├── API_CONTRACTS.md
-│   └── CLASIFICACION_DATOS.md
-│
-├── scripts/
-│   └── create_admin.py
-│
-├── tests/
-│
-├── .env.example
-├── .gitignore
-├── .dockerignore
-├── Dockerfile
-├── docker-compose.yml
-└── requirements.txt
+Navegador ──► Gateway :8000 ──► identity :8001   (usuarios, clientes)      identity.db
+                          ├──► inventory :8002  (ingredientes)             inventory.db
+                          ├──► orders :8003 ──► inventory, identity        orders.db
+                          ├──► payments :8004 ─► orders                    payments.db
+                          └──► graphql :8005 ──► inventory, orders         (sin BD)
+                 Vault: un token y una política por servicio
 ```
 
-## 4. Instalación y configuración
+## Qué cambió respecto de la entrega anterior
 
-### Requisitos previos
-
-- Python 3.13 o superior.
-- Visual Studio Code (recomendado).
-
-### Crear el entorno virtual
-
-Desde la carpeta `backend`, ejecutar:
-
-```powershell
-python -m venv .venv
-```
-
-Activar el entorno virtual:
-
-```powershell
-..\.venv\Scripts\Activate.ps1
-```
-
-Si PowerShell bloquea la ejecución del script:
-
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
-```
-
-### Instalar dependencias
-
-```powershell
-pip install -r requirements.txt
-```
-
-### Configuración de variables de entorno
-
-El archivo `.env.example` contiene las variables de configuración de referencia.
-
-Se debe crear un archivo `.env` a partir de este ejemplo y configurar los valores correspondientes para el entorno de ejecución.
-
-## 5. Ejecución del backend
-
-Desde la carpeta `backend`, con el entorno virtual activado:
-
-```powershell
-uvicorn app.main:app --reload
-```
-
-La API estará disponible en:
-
-`http://127.0.0.1:8000`
-
-### Documentación interactiva
-
-FastAPI genera automáticamente la documentación de los endpoints.
-
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- OpenAPI: `http://127.0.0.1:8000/openapi.json`
-
-## 6. Servicios implementados
-
-| Módulo | Funcionalidad |
+| Observación recibida | Cambio |
 |---|---|
-| Auth | Registro, inicio y cierre de sesión, consulta del usuario autenticado. |
-| Inventory | Consulta y administración de ingredientes y existencias. |
-| Clients | Administración de clientes. |
-| Orders | Creación y gestión de pedidos. |
-| Payments | Registro y consulta de pagos simulados. |
-| Gateway | Aplicación de políticas de acceso a los servicios. |
-| GraphQL | Consulta de ingredientes, pedidos y datos consolidados para el panel. |
+| `app.include_router()`: una aplicación modular, no microservicios | 5 servicios + Gateway, cada uno con su `main.py`, `Dockerfile` y proceso |
+| Dominios comparten infraestructura de datos | Una base por servicio, sin claves foráneas entre dominios (`docs/DATA_OWNERSHIP.md`) |
+| Gateway aplicaba políticas dentro de la misma aplicación | Gateway = proxy inverso independiente; deniega por defecto; solo él es accesible desde fuera |
+| GraphQL accedía por SQLAlchemy | Servicio GraphQL sin base de datos que llama por HTTP a Inventory y Orders |
+| Vault admitía valores predeterminados de respaldo | Sin valores por defecto; falla cerrada; token, política y claves por servicio (`docs/SECRETOS_VAULT.md`) |
+| Frontend con datos locales y pedido *dummy* | El frontend consume Inventory, Orders y Payments reales a través del Gateway |
+| Falta profundidad en UML | `docs/UML.md`: componentes, despliegue, clases con cardinalidades, secuencias, estados, casos de uso |
 
-## 7. Roles y permisos
+Se conservaron los modelos, rutas públicas (`/api/v1/...`), esquemas y reglas de negocio existentes.
 
-El sistema contempla tres roles:
-
-- **Cliente:** puede registrarse, iniciar sesión y realizar pedidos.
-- **Técnico:** puede consultar y gestionar operaciones autorizadas, como pedidos y pagos.
-- **Administrador:** tiene permisos de administración de los módulos protegidos.
-
-Las rutas protegidas verifican la autenticación y los permisos correspondientes.
-
-## 8. GraphQL
-
-El backend incorpora un endpoint GraphQL:
-
-`POST /api/v1/graphql`
-
-Permite consultar información de ingredientes, pedidos y un panel consolidado que reúne indicadores de inventario y pedidos.
-
-El acceso está restringido a los roles administrador y técnico.
-
-## 9. Ejecución de pruebas
-
-Para ejecutar todas las pruebas automatizadas:
+## Inicio rápido
 
 ```powershell
-python -m pytest -v
+# Con Docker (entorno completo: Vault + servicios + frontend)
+cd backend
+copy .env.example .env            # defina VAULT_ROOT_TOKEN
+docker compose up --build -d
+docker compose exec identity python -m identity_service.create_admin
+python scripts/smoke_test.py      # frontend en http://localhost:8080
+
+# Sin Docker
+python scripts/dev_run.py         # Gateway en http://127.0.0.1:8000
+
+# Pruebas (cada servicio por separado)
+python scripts/run_tests.py
 ```
 
-### Resultado de las pruebas
+Detalle en `docs/DESPLIEGUE.md`.
 
-En la última ejecución se obtuvieron los siguientes resultados:
+## Documentación (`docs/`)
 
-- Total de pruebas: 56.
-- Pruebas aprobadas: 56.
-- Pruebas fallidas: 0.
-- Tiempo de ejecución: 5,66 segundos.
+| Documento | Contenido |
+|---|---|
+| `ADR-003-microservicios.md` | Decisión de arquitectura y alternativas |
+| `UML.md` | Modelos UML |
+| `DATA_OWNERSHIP.md` | Propiedad de datos y consistencia |
+| `SECRETOS_VAULT.md` | Secretos diferenciados |
+| `API_GATEWAY.md` | Gateway, políticas, fronteras de confianza |
+| `RUTAS_SECRETOS_GRAPHQL.md`, `AGREGACION_GRAPHQL.md` | Rutas, secretos y GraphQL |
+| `API_CONTRACTS.md` | Contratos públicos e internos |
+| `SISTEMAS_COMPONENTES.md`, `MATRIZ_TRAZABILIDAD.md`, `DESPLIEGUE.md` | Componentes, trazabilidad, ejecución |
+| `ADR-001`, `ADR-002`, `CLASIFICACION_DATOS.md`, `STAKEHOLDERS_PERMISOS.md` | Decisiones y datos previos (ADR-001/002 actualizados) |
 
-Las pruebas cubren autenticación, permisos, inventario, clientes, pedidos, pagos, API Gateway y GraphQL.
+## Roles
 
-## 10. Persistencia y seguridad
+Cliente (registro y pedidos), técnico (pedidos, pagos, GraphQL) y administrador (todo lo anterior más ingredientes y clientes).
 
-La persistencia de datos se realiza mediante SQLAlchemy y SQLite en el entorno de desarrollo.
+## Limitaciones conocidas
 
-Las contraseñas se almacenan mediante hash y no como texto plano. La autenticación utiliza JWT mediante cookies HttpOnly y existen controles de acceso según los roles definidos.
-
-Los datos sensibles y las credenciales se consideran información protegida. Se preparó una integración con HashiCorp Vault para gestionar secretos.
-
-## 11. Consideraciones y pendientes
-
-- El proveedor de pagos es simulado y no procesa transacciones bancarias reales.
-- SQLite se utiliza como base de datos de desarrollo.
-- La configuración de Docker y Docker Compose está preparada, pero su construcción y ejecución deben verificarse.
-- La integración con HashiCorp Vault está preparada, pero queda pendiente validar su funcionamiento en el despliegue.
-- La integración del frontend con el backend corresponde a la etapa posterior del proyecto.
-
-## 12. Estado del desarrollo
-
-El backend cuenta con los módulos principales implementados y una suite de 56 pruebas automatizadas aprobadas.
-
-La documentación de arquitectura, contratos de API y clasificación de datos se encuentra en la carpeta `docs`.
+Ver `docs/DESPLIEGUE.md` §7: SQLite, Vault en modo desarrollo, pago simulado, stock no descontado, consistencia eventual pedido/pago, sin pruebas de carga medidas.

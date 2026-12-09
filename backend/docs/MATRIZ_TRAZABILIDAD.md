@@ -1,56 +1,30 @@
 # Matriz de trazabilidad – Fresh Bowl
 
-## 1. Objetivo
+Relaciona cada requisito con la pantalla del frontend, el servicio que lo atiende y las pruebas que lo verifican. Las pruebas están en `tests/` de cada servicio.
 
-Relacionar las funcionalidades del frontend de Fresh Bowl con los servicios del backend, las pruebas automatizadas y sus resultados. Esta matriz permite comprobar que las operaciones implementadas responden a las necesidades del sistema.
+| ID | Requisito | Pantalla | Servicio(s) | Operación | Pruebas |
+|---|---|---|---|---|---|
+| RF-01 | Ver ingredientes disponibles | Catálogo | Inventory | GET /ingredients/?available=true | inventory/test_inventory.py |
+| RF-02 | Consultar un ingrediente | Catálogo | Inventory | GET /ingredients/{id} | inventory/test_inventory.py |
+| RF-03 | Personalizar la ensalada (tamaño e ingredientes) | Personalización | Inventory (datos), Frontend (selección) | GET /ingredients/ | inventory/test_inventory.py |
+| RF-04 | Carrito con datos de contacto, entrega y método de pago | Carrito | Frontend | — (local hasta confirmar) | — (verificación manual) |
+| RF-05 | Registrar el pedido | Confirmación | Orders | POST /orders/ | orders/test_orders.py |
+| RF-06 | Validar disponibilidad y stock | Confirmación | Orders → Inventory | POST /internal/v1/ingredients/quote | inventory/test_quote_and_security.py, orders/test_orders.py |
+| RF-07 | Total calculado por el backend (base por tamaño + ingredientes) | Confirmación | Orders → Inventory | POST /orders/ | orders/test_orders.py |
+| RF-08 | Pagar el pedido | Confirmación | Payments → Orders | POST /payments/ | payments/test_payments.py |
+| RF-09 | Evitar pagos duplicados | Confirmación | Payments | POST /payments/ | payments/test_payments.py |
+| RF-10 | Impedir pagar pedidos cancelados | Confirmación | Payments → Orders | POST /payments/ | payments/test_payments.py |
+| RF-11 | Pedido confirmado tras pago aprobado | Confirmación | Payments → Orders | PATCH /internal/v1/orders/{id}/status | payments/test_payments.py, orders/test_dependencies_and_internal.py |
+| RF-12 | Registro e inicio de sesión | (sin pantalla) | Identity | POST /auth/register, /auth/login | identity/test_auth.py |
+| RF-13 | Cliente opcional en el pedido | (sin pantalla) | Orders → Identity | GET /internal/v1/clients/{id} | identity/test_clients.py, orders/test_orders.py |
+| RF-14 | Dashboard agregado | (sin pantalla de administración) | GraphQL → Inventory + Orders | POST /graphql | graphql/test_graphql.py |
+| RNF-01 | Sesión y roles en el borde | — | Gateway | todas | gateway/test_gateway.py |
+| RNF-02 | Aislamiento: servicios no aceptan llamadas sin credenciales | — | todos | todas | */test_service_auth.py, identity/test_service_auth.py |
+| RNF-03 | Secretos sin valores por defecto | — | common | — | gateway/test_secrets.py |
+| RNF-04 | Tolerancia a fallos (503/502/504) | — | Orders, Payments, GraphQL, Gateway | — | orders/test_dependencies_and_internal.py, payments/test_payments.py, gateway/test_gateway.py |
 
-## 2. Matriz de trazabilidad
+## Notas
 
-| ID | Requisito o funcionalidad | Pantalla frontend | Servicio backend | Operación | Prueba relacionada | Resultado |
-|---|---|---|---|---|---|---|
-| RF-01 | Visualizar los ingredientes disponibles | Catálogo | Inventory | GET /api/v1/ingredients/ | test_inventory.py | Aprobada |
-| RF-02 | Consultar información de un ingrediente | Catálogo | Inventory | GET /api/v1/ingredients/{id} | test_inventory.py | Aprobada |
-| RF-03 | Personalizar una ensalada seleccionando ingredientes | Personalización | Inventory | GET /api/v1/ingredients/ | test_inventory.py | Aprobada |
-| RF-04 | Agregar productos personalizados al carrito | Carrito | Frontend | Gestión local del carrito | No aplica a una ruta backend independiente | Implementación frontend |
-| RF-05 | Registrar un pedido con los datos del cliente | Confirmación | Orders | POST /api/v1/orders/ | test_orders.py | Aprobada |
-| RF-06 | Validar disponibilidad de ingredientes al realizar un pedido | Confirmación | Orders e Inventory | POST /api/v1/orders/ | test_orders.py | Aprobada |
-| RF-07 | Calcular el total del pedido utilizando los precios almacenados en el backend | Confirmación | Orders | POST /api/v1/orders/ | test_orders.py | Aprobada |
-| RF-08 | Registrar el pago de un pedido | Confirmación | Payments | POST /api/v1/payments/ | test_payments.py | Aprobada |
-| RF-09 | Evitar pagos duplicados | Confirmación | Payments | POST /api/v1/payments/ | test_payments.py | Aprobada |
-| RF-10 | Impedir pagos de pedidos cancelados | Confirmación | Payments | POST /api/v1/payments/ | test_payments.py | Aprobada |
-| RF-11 | Permitir el registro opcional de clientes | Sin pantalla específica en la versión frontend actual | Auth | POST /api/v1/auth/register | test_auth.py | Aprobada |
-| RF-12 | Permitir el inicio de sesión | Sin pantalla específica en la versión frontend actual | Auth | POST /api/v1/auth/login | test_auth.py | Aprobada |
-| RF-13 | Consultar información consolidada del sistema | No existe una pantalla de administración en el frontend actual | GraphQL | POST /api/v1/graphql | test_graphql.py | Aprobada |
-
-## 3. Servicios complementarios
-
-| Servicio | Responsabilidad | Acceso |
-|---|---|---|
-| Auth | Registro, inicio y cierre de sesión y consulta del usuario autenticado | Público para registro e inicio de sesión; autenticado para perfil |
-| Clients | Administración de clientes | Administrador |
-| Inventory | Consulta y administración de ingredientes y existencias | Consulta pública; administración restringida |
-| Orders | Creación y administración de pedidos | Creación pública; consultas y cambios restringidos |
-| Payments | Registro y consulta de pagos | Registro público; consultas restringidas |
-| Gateway | Aplicación de políticas de acceso | Según las políticas configuradas |
-| GraphQL | Consulta y agregación de información de inventario y pedidos | Administrador y técnico |
-
-## 4. Consideraciones
-
-- El carrito administra temporalmente la selección del usuario en el frontend. El pedido se registra en el backend al confirmar la compra.
-- Los precios y las reglas de negocio se validan en el backend, evitando depender exclusivamente de los valores enviados por el navegador.
-- El pago utiliza un proveedor simulado y no representa una transacción bancaria real.
-- Las operaciones administrativas de clientes, inventario, pedidos y pagos están protegidas según los roles definidos.
-- La integración directa entre las pantallas del frontend y los servicios del backend se documentará y demostrará según el alcance indicado por el profesor para cada evaluación.
-
-## 5. Evidencias
-
-La ejecución global de las pruebas automatizadas registró 56 pruebas aprobadas y ninguna fallida.
-
-Comando utilizado:
-
-```powershell
-python -m pytest -v
-```
-
-La captura del resultado de ejecución debe incorporarse como evidencia de las pruebas del backend.
-
+- El navegador solo envía ingredientes y cantidades; **precios y total los calcula el backend**.
+- La pantalla de administración (RF-14) y de login (RF-12) siguen sin interfaz: se usan vía API/GraphQL.
+- La evidencia (capturas de `python scripts/run_tests.py` y `scripts/smoke_test.py`) debe generarse al ejecutar el proyecto.

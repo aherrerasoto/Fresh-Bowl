@@ -29,59 +29,47 @@ Estos indicadores permiten obtener una visión general de la actividad del negoc
 
 La consulta se encuentra implementada en:
 
-`app/graphql/resolvers.py`
+`services/graphql/graphql_service/resolvers.py`
 
-La función `get_dashboard_data` realiza consultas a la base de datos y construye un resultado que reúne información de Inventory y Orders.
+La función `get_dashboard_data` llama por HTTP a Inventory y Orders (en paralelo) y construye un resultado que reúne ambos orígenes.
 
 La información se entrega mediante el endpoint:
 
 `POST /api/v1/graphql`
 
-Actualmente se trata de una agregación de indicadores básicos. No existe todavía un módulo independiente de analítica avanzada, generación de reportes históricos ni visualización de tendencias.
+Se trata de una agregación de indicadores básicos. No existe todavía analítica histórica ni visualización de tendencias.
 
 ## 3. Decisión sobre gRPC
 
-**Decisión: No se considera necesario implementar gRPC en esta versión del proyecto.**
+**Decisión: no se adopta gRPC en esta versión. La decisión se reevaluó tras separar los servicios (ADR-003).**
 
-### 3.1 Justificación
+### 3.1 Justificación (actualizada)
 
-gRPC es una alternativa para la comunicación entre servicios, especialmente cuando se requiere comunicación eficiente y contratos definidos entre componentes distribuidos.
+Fresh Bowl ya es una arquitectura distribuida: Orders llama a Inventory e Identity, Payments llama a Orders y GraphQL agrega Inventory y Orders por HTTP. La versión anterior descartaba gRPC porque "no existían microservicios"; **ese argumento ya no aplica**. Se mantiene la decisión por otras razones:
 
-Sin embargo, Fresh Bowl actualmente utiliza una aplicación FastAPI que contiene los módulos de autenticación, inventario, pedidos, clientes, pagos y GraphQL.
+1. **Baja frecuencia y bajo volumen:** una llamada interna por pedido o por pago, no miles por segundo.
+2. **Contratos simples ya definidos** con Pydantic/OpenAPI en cada servicio.
+3. **Menor costo operativo:** HTTP/JSON se depura con herramientas estándar; gRPC añadiría `.proto`, generación de código y un segundo stack de red y autenticación.
+4. **Seguridad ya resuelta** con claves por arista y rutas internas restringidas por llamador.
 
-Estos módulos comparten la misma aplicación y acceden a la persistencia mediante SQLAlchemy.
+### 3.2 Condiciones para adoptar gRPC
 
-Por lo tanto:
+Volumen interno alto, necesidad de *streaming*, o contratos con muchos clientes de distintos lenguajes. La medición de carga (sección 5) debe respaldar el cambio.
 
-1. No existen microservicios independientes que necesiten comunicarse mediante RPC.
-2. Los módulos comparten el entorno de ejecución.
-3. Las operaciones actuales pueden resolverse mediante las funciones y servicios internos de la aplicación.
-4. Incorporar gRPC aumentaría la complejidad de la arquitectura sin aportar una necesidad funcional comprobada.
-
-### 3.2 Alternativa utilizada
-
-Se mantiene la comunicación interna mediante servicios Python y SQLAlchemy.
-
-Para la consulta agregada de información se utiliza GraphQL, mientras que las operaciones de administración y negocio se exponen mediante endpoints REST.
-
-### 3.3 Condiciones para reconsiderar gRPC
-
-La decisión podría revisarse si Fresh Bowl evoluciona hacia una arquitectura distribuida con servicios independientes, por ejemplo, si Inventory y Orders pasan a ejecutarse en servidores distintos y requieren comunicación interna frecuente.
-
-## 4. Registro de decisión arquitectónica (ADR)
-
-**ADR-002: No incorporar gRPC en la versión actual de Fresh Bowl.**
+### 3.3 Registro de decisión
 
 | Elemento | Descripción |
 |---|---|
-| Estado | Aceptado |
-| Contexto | Backend modular implementado en una aplicación FastAPI |
-| Problema | Determinar si se necesita comunicación RPC entre subsistemas |
-| Decisión | Mantener comunicación interna mediante servicios Python y utilizar REST y GraphQL para exponer operaciones |
-| Alternativas evaluadas | Incorporar gRPC o mantener la arquitectura actual |
-| Justificación | No existen servicios distribuidos que requieran comunicación RPC |
-| Consecuencia positiva | Menor complejidad de implementación y mantenimiento |
-| Consecuencia negativa | Si se distribuyen los módulos en el futuro, podría ser necesario incorporar un mecanismo de comunicación entre servicios |
+| Estado | Aceptado (reevaluado en ADR-003) |
+| Contexto | Servicios independientes que se comunican por HTTP |
+| Decisión | Mantener HTTP/JSON con claves de servicio por arista |
+| Alternativas | gRPC; mensajería asíncrona |
+| Consecuencia positiva | Menos complejidad |
+| Consecuencia negativa | Mayor latencia y tamaño de mensaje que gRPC; sin contrato binario tipado |
+
+## 4. Analytics en una arquitectura distribuida
+
+El `dashboard` de GraphQL ahora es una **agregación real entre servicios**: `availableIngredients` proviene de Inventory y `totalOrders`/`totalSales` de Orders (`/internal/v1/orders/summary`), consultados en paralelo. El servicio GraphQL no tiene base de datos.
 
 ## 5. Caracterización de carga
 
@@ -135,8 +123,7 @@ El proyecto cuenta con pruebas automatizadas para verificar las operaciones prin
 
 En la última ejecución registrada se obtuvieron:
 
-- 56 pruebas aprobadas.
-- 0 pruebas fallidas.
+- Suites por servicio en `tests/` de cada uno (ver `DESPLIEGUE.md`); ejecutar `python scripts/run_tests.py` y registrar el resultado.
 
 Estas pruebas permiten comprobar el comportamiento funcional y los controles de acceso, pero no reemplazan una prueba de carga.
 
@@ -151,8 +138,4 @@ Estas pruebas permiten comprobar el comportamiento funcional y los controles de 
 
 ## 8. Conclusión
 
-Analytics resulta aplicable a Fresh Bowl porque permite obtener indicadores generales mediante la consulta agregada `dashboard` de GraphQL.
-
-En cambio, gRPC no se considera necesario en la arquitectura actual, ya que los subsistemas forman parte de una misma aplicación FastAPI y no requieren comunicación RPC entre servicios independientes.
-
-Finalmente, el backend dispone de pruebas funcionales automatizadas, pero aún debe completarse la caracterización de carga para contar con mediciones objetivas de rendimiento.
+Analytics aplica a Fresh Bowl mediante la consulta agregada `dashboard`, que ahora combina datos de dos servicios independientes. gRPC no se adopta: el tráfico interno es de baja frecuencia y HTTP/JSON con claves por arista es suficiente. Queda pendiente ejecutar y registrar las pruebas de carga descritas en la sección 5.

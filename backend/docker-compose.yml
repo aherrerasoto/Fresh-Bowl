@@ -1,18 +1,41 @@
+# Fresh Bowl - arquitectura de microservicios
+#
+#   navegador -> frontend (nginx) ........ puerto 8080
+#   navegador -> gateway ................. puerto 8000  (ÚNICO servicio de API expuesto)
+#   gateway -> identity | inventory | orders | payments | graphql   (red interna)
+#   orders -> inventory, identity ; payments -> orders ; graphql -> inventory, orders
+#
+# Cada servicio tiene su propia base de datos (volumen propio), su propia
+# política y token de Vault, y no publica puertos al host.
+#
+# Uso:  copiar .env.example a .env, definir VAULT_ROOT_TOKEN y ejecutar
+#       docker compose up --build
+
+x-service: &service
+  restart: unless-stopped
+  networks: [internal]
+  depends_on:
+    vault-init:
+      condition: service_completed_successfully
+
+x-vault-env: &vault-env
+  VAULT_ADDR: http://vault:8200
+  VAULT_TOKEN_FILE: /run/vault/token
+
 services:
 
   vault:
     image: hashicorp/vault:1.18
     container_name: freshbowl-vault
     restart: unless-stopped
-    cap_add:
-      - IPC_LOCK
+    cap_add: [IPC_LOCK]
     environment:
-      VAULT_DEV_ROOT_TOKEN_ID: root
+      VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_ROOT_TOKEN:?Defina VAULT_ROOT_TOKEN en el archivo .env}
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
     command: server -dev
-    ports:
-      - "8200:8200"
+    networks: [internal]
     healthcheck:
-      test: ["CMD", "vault", "status"]
+      test: ["CMD", "vault", "status", "-address=http://127.0.0.1:8200"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -25,29 +48,156 @@ services:
         condition: service_healthy
     environment:
       VAULT_ADDR: http://vault:8200
-      VAULT_TOKEN: root
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        vault kv put secret/freshbowl \
-          JWT_SECRET_KEY="FreshBowl-Docker-Development-Secret-Change-Me" \
-          DATABASE_URL="sqlite:////app/data/freshbowl.db" \
-          COOKIE_SECURE="false"
+      VAULT_ROOT_TOKEN: ${VAULT_ROOT_TOKEN:?Defina VAULT_ROOT_TOKEN en el archivo .env}
+    entrypoint: ["/bin/sh", "/init.sh"]
+    networks: [internal]
+    volumes:
+      - ./vault/init.sh:/init.sh:ro
+      - token-identity:/tokens/identity
+      - token-inventory:/tokens/inventory
+      - token-orders:/tokens/orders
+      - token-payments:/tokens/payments
+      - token-graphql:/tokens/graphql
+      - token-gateway:/tokens/gateway
 
-  backend:
-    build: .
-    container_name: freshbowl-backend
-    restart: unless-stopped
-    depends_on:
-      vault-init:
-        condition: service_completed_successfully
+  identity:
+    <<: *service
+    build:
+      context: .
+      dockerfile: services/identity/Dockerfile
+    container_name: freshbowl-identity
     environment:
-      VAULT_ADDR: http://vault:8200
-      VAULT_TOKEN: root
+      <<: *vault-env
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    volumes:
+      - identity-data:/app/data
+      - token-identity:/run/vault:ro
+    healthcheck: &health8001
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  inventory:
+    <<: *service
+    build:
+      context: .
+      dockerfile: services/inventory/Dockerfile
+    container_name: freshbowl-inventory
+    environment:
+      <<: *vault-env
+      SEED_ON_START: "true"
+    volumes:
+      - inventory-data:/app/data
+      - token-inventory:/run/vault:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8002/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  orders:
+    <<: *service
+    build:
+      context: .
+      dockerfile: services/orders/Dockerfile
+    container_name: freshbowl-orders
+    environment:
+      <<: *vault-env
+      INVENTORY_URL: http://inventory:8002
+      IDENTITY_URL: http://identity:8001
+    volumes:
+      - orders-data:/app/data
+      - token-orders:/run/vault:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8003/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  payments:
+    <<: *service
+    build:
+      context: .
+      dockerfile: services/payments/Dockerfile
+    container_name: freshbowl-payments
+    environment:
+      <<: *vault-env
+      ORDERS_URL: http://orders:8003
+    volumes:
+      - payments-data:/app/data
+      - token-payments:/run/vault:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8004/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  graphql:
+    <<: *service
+    build:
+      context: .
+      dockerfile: services/graphql/Dockerfile
+    container_name: freshbowl-graphql
+    environment:
+      <<: *vault-env
+      INVENTORY_URL: http://inventory:8002
+      ORDERS_URL: http://orders:8003
+    volumes:
+      - token-graphql:/run/vault:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8005/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  gateway:
+    <<: *service
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    container_name: freshbowl-gateway
+    networks: [internal, edge]
+    environment:
+      <<: *vault-env
+      IDENTITY_URL: http://identity:8001
+      INVENTORY_URL: http://inventory:8002
+      ORDERS_URL: http://orders:8003
+      PAYMENTS_URL: http://payments:8004
+      GRAPHQL_URL: http://graphql:8005
     ports:
       - "8000:8000"
     volumes:
-      - freshbowl-data:/app/data
+      - token-gateway:/run/vault:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  frontend:
+    image: nginx:1.27-alpine
+    container_name: freshbowl-frontend
+    restart: unless-stopped
+    networks: [edge]
+    ports:
+      - "8080:80"
+    volumes:
+      - ../frontend:/usr/share/nginx/html:ro
+
+networks:
+  internal:
+    internal: true    # sin salida a Internet ni al host: solo gateway (y frontend) publican puertos
+  edge: {}
 
 volumes:
-  freshbowl-data:
+  identity-data:
+  inventory-data:
+  orders-data:
+  payments-data:
+  token-identity:
+  token-inventory:
+  token-orders:
+  token-payments:
+  token-graphql:
+  token-gateway:

@@ -692,3 +692,43 @@ body {
     }
 
 }
+
+
+/* ===== FORMULARIO DE DATOS DEL PEDIDO ===== */
+.formulario-cliente {
+    margin-top: 1.5rem;
+    padding: 1.5rem;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);
+}
+
+.formulario-cliente h3 {
+    margin-bottom: 1rem;
+}
+
+.formulario-cliente label {
+    display: block;
+    margin-top: 0.8rem;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.formulario-cliente input,
+.formulario-cliente select {
+    width: 100%;
+    margin-top: 0.3rem;
+    padding: 0.6rem 0.8rem;
+    border: 1px solid #cfd8cf;
+    border-radius: 10px;
+    font: inherit;
+}
+
+.mensaje-pedido {
+    margin-top: 1rem;
+    padding: 0.7rem 0.9rem;
+    border-radius: 10px;
+    background: #fdecea;
+    color: #8a1f17;
+    font-size: 0.9rem;
+}

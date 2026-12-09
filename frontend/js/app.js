@@ -41,13 +41,73 @@ function formatearPrecio(precio) {
 
 
 // =====================================
-// 4. CONSULTAR EL ARCHIVO JSON
+// 4. CLIENTE HTTP DEL GATEWAY
 // =====================================
+
+const API_BASE = window.FRESHBOWL_API_BASE;
+
+// Mensaje legible a partir de la respuesta de error del backend
+function mensajeDeError(datos, estado) {
+
+    if (datos && typeof datos.detail === "string") {
+        return datos.detail;
+    }
+
+    if (estado === 422) {
+        return "Revisa los datos ingresados.";
+    }
+
+    return "No se pudo completar la operación. Intenta nuevamente.";
+}
+
+async function llamarApi(ruta, opciones = {}) {
+
+    let respuesta;
+
+    try {
+        respuesta = await fetch(`${API_BASE}${ruta}`, {
+            headers: { "Content-Type": "application/json" },
+            ...opciones
+        });
+    } catch (error) {
+        throw new Error(
+            "No se pudo conectar con el servidor. Intenta nuevamente."
+        );
+    }
+
+    let datos = null;
+
+    try {
+        datos = await respuesta.json();
+    } catch (error) {
+        datos = null;
+    }
+
+    if (!respuesta.ok) {
+        throw new Error(mensajeDeError(datos, respuesta.status));
+    }
+
+    return datos;
+}
 
 
 // =====================================
-// 4. CONSULTAR INGREDIENTES (DUMMY)
+// 4.1 CONSULTAR INGREDIENTES (SERVICIO INVENTORY)
 // =====================================
+
+// El backend usa nombres en inglés; la interfaz usa los suyos.
+function adaptarIngrediente(ingrediente) {
+
+    return {
+        id: ingrediente.id,
+        nombre: ingrediente.name,
+        categoria: ingrediente.category,
+        descripcion: ingrediente.description || "",
+        precio: ingrediente.price,
+        imagen: ingrediente.image_url || "",
+        disponible: ingrediente.available
+    };
+}
 
 async function cargarIngredientes() {
 
@@ -59,18 +119,14 @@ async function cargarIngredientes() {
 
     try {
 
-        const respuesta = await fetch("data/ingredientes.json");
-
-        if (!respuesta.ok) {
-            throw new Error("No se pudieron cargar los ingredientes.");
-        }
-
-        ingredientes = await respuesta.json();
+        const datos = await llamarApi("/ingredients/?available=true");
 
         // Comprobamos que los datos sean una lista
-        if (!Array.isArray(ingredientes)) {
+        if (!Array.isArray(datos)) {
             throw new Error("El formato de los ingredientes no es válido.");
         }
+
+        ingredientes = datos.map(adaptarIngrediente);
 
         // Mostramos los ingredientes
         mostrarIngredientes(ingredientes);
@@ -543,35 +599,8 @@ botonAgregarCarrito.addEventListener("click", () => {
 });
 
 // =====================================
-// 14. CONFIRMACIÓN DEL PEDIDO
+// 14. CONFIRMACIÓN DEL PEDIDO (SERVICIOS ORDERS Y PAYMENTS)
 // =====================================
-
-// =====================================
-// SERVICIO DUMMY: CREAR PEDIDO
-// =====================================
-
-async function crearPedidoDummy(pedido) {
-
-    // Simulamos el tiempo de respuesta de un servidor
-    await new Promise(resolve => setTimeout(resolve, 1200));
-
-    // Validamos los datos del pedido
-    if (!pedido.ingredientes || pedido.ingredientes.length === 0) {
-        throw new Error("El pedido no contiene ingredientes.");
-    }
-
-    if (pedido.total <= 0) {
-        throw new Error("El precio del pedido no es válido.");
-    }
-
-    // Simulamos una respuesta exitosa
-    return {
-        correcto: true,
-        numero: Math.floor(1000 + Math.random() * 9000),
-        mensaje: "Pedido registrado correctamente."
-    };
-
-}
 
 const botonConfirmarPedido =
     document.querySelector("#btnConfirmarPedido");
@@ -594,61 +623,118 @@ const confirmacionTotal =
 const botonVolverInicio =
     document.querySelector("#btnVolverInicio");
 
+const formCliente = document.querySelector("#formCliente");
+const tipoEntrega = document.querySelector("#tipoEntrega");
+const grupoDireccion = document.querySelector("#grupoDireccion");
+const direccionEntrega = document.querySelector("#direccionEntrega");
+const mensajePedido = document.querySelector("#mensajePedido");
 
-// Confirmar pedido
 
-// Confirmar pedido
+// La dirección solo se pide para despacho
+tipoEntrega.addEventListener("change", () => {
+
+    const esDespacho = tipoEntrega.value === "despacho";
+
+    grupoDireccion.hidden = !esDespacho;
+    direccionEntrega.required = esDespacho;
+
+});
+
+
+function mostrarErrorPedido(texto) {
+
+    mensajePedido.textContent = texto;
+    mensajePedido.hidden = false;
+
+}
+
+
+// Crea el pedido en Orders y luego registra el pago en Payments.
+// Los precios y el total los calcula el backend; el navegador solo envía
+// ingredientes y cantidades.
+async function enviarPedido() {
+
+    const tamano = document.querySelector(
+        'input[name="tamano"]:checked'
+    ).value;
+
+    const esDespacho = tipoEntrega.value === "despacho";
+
+    const pedido = await llamarApi("/orders/", {
+        method: "POST",
+        body: JSON.stringify({
+            customer_name: document.querySelector("#clienteNombre").value,
+            customer_email: document.querySelector("#clienteCorreo").value,
+            customer_phone: document.querySelector("#clienteTelefono").value,
+            delivery_method: tipoEntrega.value,
+            delivery_address: esDespacho ? direccionEntrega.value : null,
+            size: tamano,
+            items: seleccionados.map(ingrediente => ({
+                ingredient_id: ingrediente.id,
+                quantity: 1
+            }))
+        })
+    });
+
+    const pago = await llamarApi("/payments/", {
+        method: "POST",
+        body: JSON.stringify({
+            order_id: pedido.id,
+            payment_method: document.querySelector("#metodoPago").value
+        })
+    });
+
+    return { pedido, pago };
+}
+
+
 botonConfirmarPedido.addEventListener("click", async () => {
+
+    mensajePedido.hidden = true;
+
+    if (seleccionados.length === 0) {
+        mostrarErrorPedido("Selecciona al menos un ingrediente.");
+        return;
+    }
+
+    if (!formCliente.reportValidity()) {
+        return;
+    }
 
     // Evitamos enviar el pedido más de una vez
     botonConfirmarPedido.disabled = true;
 
     botonConfirmarPedido.textContent = "Procesando pedido...";
 
-    // Creamos el objeto con los datos del pedido
-    const pedido = {
-
-        tamano: carritoTamano.textContent,
-
-        ingredientes: seleccionados,
-
-        total: seleccionados.reduce(
-            (suma, ingrediente) => suma + ingrediente.precio,
-            precioBase
-        )
-
-    };
-
     try {
 
-        // Llamamos al servicio Dummy
-        const respuesta = await crearPedidoDummy(pedido);
+        const { pedido, pago } = await enviarPedido();
 
-        // Mostramos el número generado por el servicio
-        numeroPedido.textContent =
-            `PEDIDO #FB-${respuesta.numero}`;
+        if (pago.status !== "aprobado") {
+            throw new Error(
+                "El pago fue rechazado. Puedes intentarlo nuevamente."
+            );
+        }
 
-        // Copiamos los datos del carrito
-        confirmacionTamano.textContent =
-            carritoTamano.textContent;
+        numeroPedido.textContent = `PEDIDO #FB-${pedido.id}`;
 
-        confirmacionTotal.textContent =
-            formatearPrecio(pedido.total);
+        confirmacionTamano.textContent = carritoTamano.textContent;
 
-        // Mostramos los ingredientes
+        // Total calculado y guardado por el backend
+        confirmacionTotal.textContent = formatearPrecio(pedido.total);
+
         confirmacionIngredientes.innerHTML = "";
 
-        seleccionados.forEach(ingrediente => {
+        pedido.items.forEach(item => {
 
             const elemento = document.createElement("li");
 
-            elemento.textContent = ingrediente.nombre;
+            elemento.textContent = item.ingredient_name;
 
             confirmacionIngredientes.appendChild(elemento);
 
         });
 
-        // Mostramos la confirmación
         seccionCarrito.classList.remove("visible");
 
         seccionConfirmacion.classList.add("visible");
@@ -661,57 +747,18 @@ botonConfirmarPedido.addEventListener("click", async () => {
 
         console.error("Error al crear el pedido:", error);
 
-        alert(
-            "No se pudo registrar el pedido. Puedes intentarlo nuevamente."
-        );
+        mostrarErrorPedido(error.message);
 
     } finally {
 
         // Restauramos el botón
         botonConfirmarPedido.disabled = false;
 
-        botonConfirmarPedido.textContent =
-            "Confirmar pedido →";
+        botonConfirmarPedido.textContent = "Confirmar pedido →";
 
     }
 
 });
-
-
-    // Generamos un número de pedido ficticio
-    const numero = Math.floor(1000 + Math.random() * 9000);
-
-    numeroPedido.textContent = `PEDIDO #FB-${numero}`;
-
-    // Copiamos el tamaño y precio del carrito
-    confirmacionTamano.textContent =
-        carritoTamano.textContent;
-
-    confirmacionTotal.textContent =
-        carritoTotal.textContent;
-
-    // Mostramos los ingredientes
-    confirmacionIngredientes.innerHTML = "";
-
-    seleccionados.forEach(ingrediente => {
-
-        const elemento = document.createElement("li");
-
-        elemento.textContent = ingrediente.nombre;
-
-        confirmacionIngredientes.appendChild(elemento);
-
-    });
-
-    // Cambiamos a la pantalla de confirmación
-    seccionCarrito.classList.remove("visible");
-
-    seccionConfirmacion.classList.add("visible");
-
-    seccionConfirmacion.scrollIntoView({
-        behavior: "smooth"
-    });
-
 
 
 // Volver al inicio
@@ -727,8 +774,11 @@ botonVolverInicio.addEventListener("click", () => {
         'input[name="tamano"][value="normal"]'
     ).checked = true;
 
-    // Limpiamos la búsqueda
+    // Limpiamos la búsqueda y el formulario
     buscador.value = "";
+    formCliente.reset();
+    grupoDireccion.hidden = true;
+    mensajePedido.hidden = true;
 
     // Restauramos la categoría activa
     botonesCategorias.forEach(boton => {

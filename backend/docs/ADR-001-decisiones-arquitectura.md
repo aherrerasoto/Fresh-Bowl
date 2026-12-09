@@ -1,7 +1,7 @@
 
 # ADR-001: Decisiones de arquitectura de Fresh Bowl
 
-- **Estado:** Aceptado
+- **Estado:** Aceptado — parcialmente reemplazado por **ADR-003** (microservicios). Las decisiones tecnológicas (FastAPI, SQLAlchemy, JWT, Argon2, Strawberry, Vault) siguen vigentes; la estructura monolítica y el Gateway como middleware ya no.
 - **Proyecto:** Fresh Bowl
 - **Fecha:** Noviembre de 2026
 
@@ -25,9 +25,9 @@ Esta combinación permite administrar las entidades del sistema y realizar opera
 
 ### 2.3 HTTP y API Gateway
 
-Se utiliza HTTP para la comunicación con los servicios del backend.
+Se utiliza HTTP/JSON tanto entre el navegador y el backend como **entre servicios**.
 
-Se implementó una capa API Gateway que centraliza políticas de acceso según las rutas, los métodos HTTP y los roles de los usuarios.
+El API Gateway es un proceso independiente (proxy inverso) que valida la sesión, aplica políticas por ruta, método y rol (denegando por defecto) y reenvía cada solicitud al servicio dueño del recurso.
 
 ### 2.4 GraphQL
 
@@ -45,23 +45,17 @@ Los permisos se organizan según los roles de administrador, técnico y cliente.
 
 Se seleccionó HashiCorp Vault para centralizar la gestión de secretos y evitar almacenar credenciales sensibles directamente en el código fuente.
 
-La integración está preparada, pero su ejecución y validación mediante Docker quedan pendientes.
+Cada servicio tiene su propia política y token; no existen valores de respaldo en el código (ver `SECRETOS_VAULT.md`).
 
 ### 2.7 Docker
 
 Se seleccionó Docker Compose para facilitar la ejecución coordinada del backend y Vault.
 
-La configuración está creada, pero la construcción de la imagen presenta un inconveniente técnico pendiente de resolución.
+Cada servicio tiene su Dockerfile, volumen y healthcheck; solo el Gateway y el frontend publican puertos (ver `DESPLIEGUE.md`).
 
 ## 3. Decisión sobre gRPC
 
-Se determinó que gRPC no resulta necesario en la implementación actual.
-
-Los módulos de Inventario, Clientes, Pedidos y Pagos funcionan dentro de una misma aplicación FastAPI y comparten la capa de persistencia.
-
-Por este motivo, la comunicación HTTP y las llamadas internas entre componentes son suficientes para las necesidades actuales.
-
-La incorporación de gRPC podría evaluarse posteriormente si los módulos se separan en servicios independientes y requieren comunicación interna de alto rendimiento.
+Vigente con justificación actualizada en **ADR-002**: ahora existen servicios distribuidos, pero la comunicación entre ellos es de baja frecuencia y HTTP/JSON con claves por arista resulta suficiente.
 
 ## 4. Decisión sobre analítica
 
@@ -85,9 +79,9 @@ Entre sus ventajas se encuentran:
 - Validación centralizada de solicitudes.
 - Consultas agregadas mediante GraphQL.
 - Control de acceso basado en roles.
-- Posibilidad de incorporar servicios independientes en el futuro.
+- Servicios independientes con base de datos y secretos propios (ADR-003).
 
-Como limitaciones actuales se identifican la utilización de SQLite para el entorno de desarrollo, la ausencia de un servicio de analítica avanzado y la validación pendiente del despliegue mediante Docker y Vault.
+Como limitaciones actuales se identifican SQLite como base de desarrollo, la consistencia eventual entre pedido y pago y la ausencia de un servicio de analítica avanzado.
 
 ## 6. Conclusión
 

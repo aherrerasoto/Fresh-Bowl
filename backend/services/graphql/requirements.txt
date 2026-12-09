@@ -1,0 +1,5 @@
+fastapi[standard]
+strawberry-graphql[fastapi]
+hvac
+httpx
+pytest

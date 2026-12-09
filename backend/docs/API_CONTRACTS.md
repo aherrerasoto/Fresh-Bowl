@@ -1,14 +1,14 @@
 # Catálogo de servicios y contratos HTTP – Fresh Bowl
 
 **Proyecto:** Fresh Bowl  
-**Versión:** 1.0  
-**Arquitectura:** Backend modular con FastAPI  
+**Versión:** 2.0  
+**Arquitectura:** Microservicios FastAPI detrás de un API Gateway  
 **Protocolo:** HTTP  
 **Formato de intercambio:** JSON
 
 ## 1. Objetivo
 
-Documentar los servicios HTTP disponibles en Fresh Bowl, identificando sus rutas, métodos, responsabilidades y políticas de acceso.
+Documentar los servicios HTTP de Fresh Bowl (rutas públicas vía Gateway y rutas internas entre servicios), identificando sus rutas, métodos, responsabilidades y políticas de acceso.
 
 La API utiliza el prefijo `/api/v1` para organizar sus endpoints y mantener una versión identificable de los servicios.
 
@@ -141,3 +141,48 @@ La integración con el frontend y la validación completa del despliegue Docker 
 ## 8. Conclusión
 
 El catálogo permite identificar los servicios disponibles en Fresh Bowl, sus responsabilidades y sus mecanismos de acceso. También facilita el mantenimiento del backend y la futura integración con otros componentes.
+
+## 3. Cambios de contrato en la versión 2.0
+
+Las rutas públicas **no cambian**. Adiciones compatibles:
+
+| Servicio | Cambio |
+|---|---|
+| Inventory | `image_url` (opcional) en crear, actualizar y respuesta de ingrediente. |
+| Orders | `size` opcional (`normal` \| `grande`) en `POST /orders/`; la respuesta incluye `size` y `base_price`. El `total` = precio base del tamaño (5.500 / 7.500) + suma de ingredientes. Sin `size`, la base es 0 (comportamiento anterior). |
+| Gateway | `GET /api/v1/gateway/policies` ahora requiere rol administrador. Rutas sin política → 403; prefijos desconocidos → 404. |
+| Todos | Posibles respuestas **503** (servicio dependiente no disponible), **502/504** (Gateway). |
+
+## 4. Contratos internos (no expuestos por el Gateway)
+
+Autenticados con `X-Service-Name` y `X-Service-Key`.
+
+### 4.1 Inventory – cotización (llamador: orders)
+
+`POST /internal/v1/ingredients/quote`
+
+```json
+{ "items": [ { "ingredient_id": 1, "quantity": 2 } ] }
+```
+
+Respuesta 200:
+
+```json
+{ "items": [ { "ingredient_id": 1, "ingredient_name": "Pollo", "quantity": 2,
+               "unit_price": 1800, "subtotal": 3600 } ], "total": 3600 }
+```
+
+Errores: `404` y `409` con `{"detail": {"code": "ingredient_not_found | ingredient_unavailable | insufficient_stock", "message": "..."}}`.
+
+### 4.2 Identity – verificar cliente (llamador: orders)
+
+`GET /internal/v1/clients/{id}` → `200 {"id": 1, "active": true}` · `404` si no existe o está inactivo.
+
+### 4.3 Orders (llamadores: payments, graphql)
+
+| Método | Ruta | Llamadores | Respuesta |
+|---|---|---|---|
+| GET | `/internal/v1/orders/` | graphql | lista de pedidos |
+| GET | `/internal/v1/orders/summary` | graphql | `{"total_orders": n, "total_sales": n}` |
+| GET | `/internal/v1/orders/{id}` | payments, graphql | pedido |
+| PATCH | `/internal/v1/orders/{id}/status` | payments | pedido actualizado (`{"status": "confirmado"}`) |

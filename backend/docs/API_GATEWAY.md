@@ -1,162 +1,58 @@
-# Módulo 5 – API Gateway, políticas y fronteras de confianza
-## Proyecto Fresh Bowl
+# API Gateway, políticas y fronteras de confianza
 
-## 1. Objetivo
+## 1. Qué es ahora el Gateway
 
-Describir el funcionamiento del API Gateway de Fresh Bowl, las políticas de acceso aplicadas a las solicitudes HTTP, las fronteras de confianza y la separación de responsabilidades entre los componentes.
+Un **proceso independiente** (`gateway/gateway_service`) que actúa como proxy inverso. Antes era un middleware dentro de la misma aplicación y no reenviaba nada a otro componente: las políticas se evaluaban y la solicitud seguía al router local. Ahora la solicitud **sale** del Gateway por HTTP hacia el servicio dueño del recurso.
 
-## 2. Arquitectura del Gateway
+## 2. Flujo de una solicitud
 
-El API Gateway de Fresh Bowl se implementa mediante un middleware de FastAPI. Su responsabilidad principal es revisar las políticas de acceso antes de permitir que una solicitud continúe hacia los endpoints de la aplicación.
+1. Normaliza la ruta y rechaza `..` o `//` (400).
+2. Resuelve el servicio destino por prefijo; si no existe → **404**.
+3. Busca la política (ruta + método); si no existe → **403** (*denegar por defecto*).
+4. Si la ruta es protegida: valida el JWT de la cookie (firma, expiración, rol). Sin sesión → **401**; rol no autorizado → **403**. La solicitud **no se reenvía**.
+5. Construye una solicitud nueva: copia solo `Content-Type`, `Accept`, `Accept-Language` y `User-Agent`; **descarta `Cookie`** y cualquier `X-User-*`/`X-Service-*` enviado por el cliente; agrega la identidad validada y la clave del servicio destino.
+6. Reenvía y devuelve la respuesta (incluidos `Set-Cookie` del login). Servicio caído → **502**; demasiado lento → **504**.
 
-El middleware identifica la ruta y el método HTTP, determina si el recurso requiere autenticación y comprueba el rol incluido en el token JWT.
+## 3. Rutas y políticas
 
-La implementación permite centralizar parte de las reglas de autorización y mantener una política de acceso consistente entre los módulos.
+| Prefijo externo | Servicio | Política |
+|---|---|---|
+| `/api/v1/ingredients` | inventory | GET público; POST/PATCH/DELETE administrador |
+| `/api/v1/clients` | identity | administrador |
+| `/api/v1/orders` | orders | POST público; GET/PATCH administrador y técnico |
+| `/api/v1/payments` | payments | POST público; GET administrador y técnico |
+| `/api/v1/auth` | identity | POST público; `GET /me` cualquier rol autenticado |
+| `/api/v1/graphql` | graphql | GET/POST administrador y técnico |
+| `/api/v1/gateway/status` | gateway | público |
+| `/api/v1/gateway/policies` | gateway | administrador (antes era público) |
 
-## 3. Diagrama de componentes
+Las rutas `/internal/...` **no tienen prefijo en el Gateway**: no son alcanzables desde fuera.
+
+## 4. Fronteras de confianza
 
 ```mermaid
-flowchart TB
-    CLIENTE["Cliente o usuario"]
-    EXTERNO["Solicitudes HTTP externas"]
-    GATEWAY["API Gateway<br/>GatewayPolicyMiddleware"]
-    POLICIES["ACCESS_POLICIES<br/>Rutas, métodos y roles"]
-    JWT["Validación JWT"]
-    API["Aplicación FastAPI"]
-    AUTH["Auth"]
-    INV["Inventory"]
-    ORD["Orders"]
-    CLI["Clients"]
-    PAY["Payments"]
-    GQL["GraphQL"]
-    DB[("SQLite")]
-
-    CLIENTE --> EXTERNO
-    EXTERNO --> GATEWAY
-    GATEWAY --> POLICIES
-    GATEWAY --> JWT
-    POLICIES --> GATEWAY
-    JWT --> GATEWAY
-    GATEWAY --> API
-
-    API --> AUTH
-    API --> INV
-    API --> ORD
-    API --> CLI
-    API --> PAY
-    API --> GQL
-
-    AUTH --> DB
-    INV --> DB
-    ORD --> DB
-    CLI --> DB
-    PAY --> DB
-    GQL --> DB
+flowchart LR
+    N["Navegador<br/>NO confiable"] -->|"cookie JWT"| G["Gateway<br/>valida identidad"]
+    G -->|"clave gateway→X<br/>X-User-*"| S["Servicios<br/>confían solo en el Gateway"]
+    S -->|"clave de arista"| S2["Otros servicios"]
+    S --> DB[("BD propia")]
 ```
 
-## 4. Funcionamiento del middleware
+| Frontera | Control |
+|---|---|
+| Navegador → Gateway | Único punto de entrada; CORS con orígenes explícitos; cookie HttpOnly. Precios y totales nunca se aceptan del navegador. |
+| Gateway → servicio | Clave exclusiva por servicio. El servicio solo acepta `X-User-*` si el llamador autenticado es el Gateway. |
+| Servicio → servicio | Clave por arista + restricción por ruta (`require_callers`). |
+| Servicio → BD | Cada servicio solo accede a la suya. |
+| Servicio → Vault | Token y política propios (solo lectura de su ruta). |
 
-El procesamiento de una solicitud sigue estas etapas:
+## 5. Defensa en profundidad
 
-1. El usuario realiza una solicitud HTTP.
-2. El middleware identifica la ruta y el método HTTP.
-3. Se consulta la lista de políticas configuradas.
-4. Si la operación es pública, la solicitud continúa.
-5. Si requiere autenticación, se obtiene el token desde la cookie `access_token`.
-6. Se valida el token JWT.
-7. Se obtiene el rol asociado al token.
-8. Se compara el rol con los roles autorizados para la operación.
-9. Si la autorización es correcta, la solicitud continúa hacia el endpoint.
-10. Si no existe autenticación válida, se responde HTTP 401; si el rol no está autorizado, se responde HTTP 403.
+Los servicios **no confían ciegamente** en el Gateway: rechazan sin credenciales de servicio (401), exigen el rol también en sus propios endpoints y limitan las rutas internas por llamador (403). Esto está cubierto por pruebas en cada servicio.
 
-Los endpoints protegidos también utilizan dependencias de autorización que consultan al usuario en la base de datos y comprueban su estado y permisos.
+## 6. Limitaciones
 
-## 5. Políticas de acceso
-
-Las políticas se encuentran definidas en `app/gateway/policies.py`, mediante la estructura `ACCESS_POLICIES`.
-
-| Recurso | Método HTTP | Roles permitidos |
-|---|---|---|
-| Ingredientes | GET | Público |
-| Ingredientes | POST, PATCH, DELETE | Administrador |
-| Clientes | GET, POST, PATCH, DELETE | Administrador |
-| Pedidos | POST | Público |
-| Pedidos | GET, PATCH | Administrador y técnico |
-| Pagos | POST | Público |
-| Pagos | GET | Administrador y técnico |
-| Autenticación | POST | Público |
-| Perfil | GET | Cliente, técnico y administrador |
-
-Las operaciones GraphQL cuentan con autorización propia en su router y permiten el acceso a administradores y técnicos.
-
-## 6. Fronteras de confianza
-
-La arquitectura considera distintas fronteras de confianza:
-
-### 6.1 Navegador del usuario
-
-El navegador se considera un entorno externo. Los datos enviados desde el frontend deben validarse en el backend.
-
-No se confía exclusivamente en los precios, cantidades ni estados enviados por el cliente.
-
-### 6.2 API Gateway
-
-El Gateway constituye el primer punto de control de acceso dentro de la aplicación. Aplica las políticas configuradas y verifica la autenticación cuando corresponde.
-
-### 6.3 Servicios internos
-
-Los módulos Auth, Inventory, Orders, Clients, Payments y GraphQL forman parte de la aplicación FastAPI.
-
-Aunque están separados por responsabilidades, actualmente comparten el mismo proceso de ejecución y la infraestructura de persistencia.
-
-### 6.4 Base de datos
-
-La base de datos no debe exponerse directamente al navegador ni a usuarios externos. El acceso se realiza mediante los componentes del backend y las sesiones administradas por SQLAlchemy.
-
-### 6.5 Gestor de secretos
-
-HashiCorp Vault está contemplado para administrar credenciales y configuraciones sensibles. Su integración se encuentra preparada, pero todavía debe verificarse mediante una ejecución real.
-
-## 7. Decisiones de separación
-
-Se optó por una arquitectura modular en lugar de desplegar cada módulo como un microservicio independiente.
-
-Las razones son:
-
-- El alcance actual del proyecto permite mantener los módulos dentro de una misma aplicación.
-- Los módulos comparten entidades y operaciones de persistencia.
-- La separación lógica facilita organizar el código y las pruebas.
-- Evita agregar complejidad de comunicación entre servicios que no resulta necesaria para el alcance actual.
-- Permite mantener responsabilidades diferenciadas sin exigir infraestructura distribuida.
-
-El Gateway se implementa como middleware porque las políticas de acceso pueden aplicarse dentro de la aplicación existente.
-
-## 8. Limitaciones de la implementación actual
-
-Es importante distinguir las capacidades implementadas de las que se encuentran contempladas para una etapa posterior:
-
-- El Gateway aplica políticas de acceso, pero no funciona como proxy independiente.
-- No existe una red de microservicios independientes con servicios internos aislados.
-- Los módulos comparten la aplicación y la base de datos.
-- La validación de roles del middleware utiliza la información del JWT; los endpoints protegidos complementan esta validación consultando al usuario en la base de datos.
-- La integración con Vault debe verificarse en ejecución.
-- Se deben configurar controles adicionales, como HTTPS, CORS y protección CSRF, antes de un despliegue de producción.
-
-## 9. Evidencia de pruebas
-
-La implementación cuenta con pruebas para verificar las políticas y los permisos de los recursos.
-
-Entre las pruebas realizadas se encuentran:
-
-- Consulta de recursos protegidos sin autenticación.
-- Intentos de acceso con roles no autorizados.
-- Acceso permitido para los roles correspondientes.
-- Verificación de las políticas configuradas en el Gateway.
-
-La ejecución global más reciente registró 56 pruebas aprobadas y ninguna fallida.
-
-## 10. Conclusión
-
-El API Gateway de Fresh Bowl centraliza la aplicación de políticas de acceso mediante un middleware de FastAPI. Su funcionamiento permite controlar las solicitudes según la ruta, el método HTTP y los roles autorizados.
-
-La arquitectura mantiene una separación lógica entre módulos, sin presentarlos como microservicios independientes. Esta decisión responde al alcance actual del proyecto y permite mantener una implementación más sencilla y verificable.
+- El Gateway acepta el JWT hasta su expiración (30 min); no consulta si el usuario fue desactivado.
+- HTTP sin TLS dentro de la red interna; HTTPS y `COOKIE_SECURE=true` son necesarios en producción.
+- Sin limitación de tasa ni protección CSRF más allá de `SameSite=Lax`.
+- Gateway único (punto único de fallo); en producción se replicaría.

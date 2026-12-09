@@ -1,138 +1,43 @@
-# Módulo 3 – Sistemas, componentes y persistencia
-## Proyecto: Fresh Bowl
+# Sistemas, componentes y persistencia – Fresh Bowl
 
 ## 1. Objetivo
 
-Describir los sistemas que participan en Fresh Bowl, sus responsabilidades, los mecanismos de comunicación y la persistencia de la información.
-
-La arquitectura se organiza como un backend modular desarrollado con FastAPI. Cada módulo tiene responsabilidades específicas, pero todos forman parte de una misma aplicación.
+Describir los sistemas que participan, sus responsabilidades, cómo se comunican y qué datos posee cada uno. Los diagramas detallados (componentes, despliegue, clases, secuencias, estados) están en `UML.md`.
 
 ## 2. Matriz de sistemas
 
-| Sistema o componente | Responsabilidad | Tecnología | Comunicación |
-|---|---|---|---|
-| Frontend | Presentar el catálogo, personalización, carrito y confirmación de compra | HTML, CSS y JavaScript | Actualmente separado del backend |
-| API Gateway | Aplicar políticas de acceso y validar permisos de las solicitudes | Middleware de FastAPI | Procesamiento HTTP dentro del backend |
-| Auth | Registrar usuarios, iniciar sesión y validar identidad | FastAPI, JWT y cookies HttpOnly | Llamadas internas y acceso a la base de datos |
-| Inventory | Administrar ingredientes, precios, existencias y disponibilidad | FastAPI y SQLAlchemy | Llamadas internas y base de datos |
-| Orders | Registrar pedidos, calcular totales y gestionar sus estados | FastAPI y SQLAlchemy | Llamadas internas y base de datos |
-| Clients | Administrar los datos de los clientes | FastAPI y SQLAlchemy | Llamadas internas y base de datos |
-| Payments | Registrar pagos y comunicarse con el proveedor simulado | FastAPI y SQLAlchemy | Llamadas internas y base de datos |
-| GraphQL | Consultar y consolidar información de inventario y pedidos | Strawberry GraphQL | Consultas internas a los módulos y base de datos |
-| Base de datos | Almacenar usuarios, ingredientes, clientes, pedidos y pagos | SQLite y SQLAlchemy | Acceso mediante sesiones SQLAlchemy |
-| Gestor de secretos | Centralizar la configuración sensible | HashiCorp Vault | Integración preparada mediante HVAC |
-| Despliegue | Definir los servicios y su configuración de ejecución | Docker Compose | Contenedores y red interna configurada |
+| Sistema | Responsabilidad | Tecnología | Datos propios | Se comunica con |
+|---|---|---|---|---|
+| Frontend | Catálogo, personalización, carrito y confirmación | HTML, CSS, JS, Bootstrap | — | Gateway (HTTP) |
+| **API Gateway** (proceso propio) | Validar sesión JWT, aplicar políticas, reenviar | FastAPI + httpx | — | Todos los servicios |
+| **Identity** | Registro, login, clientes | FastAPI, SQLAlchemy, Argon2, JWT | `identity.db` | — |
+| **Inventory** | Ingredientes, precios, stock, cotización | FastAPI, SQLAlchemy | `inventory.db` | — |
+| **Orders** | Pedidos y sus estados | FastAPI, SQLAlchemy | `orders.db` | Inventory, Identity |
+| **Payments** | Pagos (proveedor simulado) | FastAPI, SQLAlchemy | `payments.db` | Orders |
+| **GraphQL** | Consultas agregadas | Strawberry | ninguno | Inventory, Orders |
+| Vault | Secretos por servicio | HashiCorp Vault | secretos | Todos (lectura de lo propio) |
+| Despliegue | Contenedores, redes, volúmenes | Docker Compose | — | — |
 
-## 3. Persistencia de datos
+## 3. Persistencia
 
-La persistencia se implementa mediante SQLAlchemy, que permite interactuar con la base de datos desde los distintos módulos del backend.
+Cada servicio con datos tiene **su propia base SQLite** y su propio volumen Docker. No hay tablas compartidas ni claves foráneas entre servicios. Detalle y matriz de propiedad en `DATA_OWNERSHIP.md`.
 
-SQLite se utiliza como motor de base de datos durante el desarrollo.
+## 4. Comunicación
 
-### Entidades principales
+- **Externa:** navegador → Gateway, HTTP/JSON, sesión en cookie HttpOnly.
+- **Gateway → servicios:** HTTP con `X-Service-Name`/`X-Service-Key` (clave distinta por servicio destino) e identidad ya validada en `X-User-Id`/`X-User-Role`.
+- **Servicio → servicio:** HTTP sobre rutas `/internal/v1/...` con clave propia de cada par; el destino además restringe **qué** llamador puede usar cada ruta.
+- **Fallos:** si un servicio del que se depende no responde, el llamador devuelve **503** (o el Gateway 502/504); no se inventan datos.
 
-| Entidad | Información almacenada |
-|---|---|
-| User | Identificador, nombre, correo, contraseña cifrada mediante hash, rol y estado |
-| Ingredient | Identificador, nombre, categoría, descripción, precio, stock y disponibilidad |
-| Client | Identificador y datos de contacto del cliente |
-| Order | Datos del comprador, modalidad de entrega, estado y total |
-| Payment | Pedido asociado, monto, método, estado y referencia del proveedor |
-
-### Relaciones principales
-
-- Un pedido puede contener varios ingredientes y cantidades.
-- Un ingrediente puede formar parte de distintos pedidos.
-- Un pedido puede tener un pago asociado.
-- Un usuario posee un rol que determina sus permisos.
-- Los datos del cliente pueden asociarse a las operaciones de compra según el flujo implementado.
-
-La relación entre pedidos e ingredientes se gestiona mediante los elementos del pedido, que permiten registrar las cantidades solicitadas.
-
-## 4. Mapa de componentes
-
-El siguiente diagrama representa la organización lógica actual del proyecto:
-
-```mermaid
-flowchart TB
-    FE["Frontend Fresh Bowl"]
-    GW["API Gateway<br/>Middleware y políticas"]
-    API["Aplicación FastAPI"]
-
-    FE -. "Integración pendiente" .-> GW
-    GW --> API
-
-    API --> AUTH["Auth"]
-    API --> INV["Inventory"]
-    API --> ORD["Orders"]
-    API --> CLI["Clients"]
-    API --> PAY["Payments"]
-    API --> GQL["GraphQL"]
-
-    AUTH --> DB[("SQLite")]
-    INV --> DB
-    ORD --> DB
-    CLI --> DB
-    PAY --> DB
-    GQL --> INV
-    GQL --> ORD
-
-    CORE["Core<br/>Configuración y seguridad"]
-    CORE --> API
-
-    VAULT["HashiCorp Vault<br/>Integración preparada"]
-    CORE -. "Obtención de secretos" .-> VAULT
-
-    PAY --> SIM["Proveedor de pago simulado"]
-```
-
-**Interpretación:** las solicitudes pasan por las políticas del Gateway y llegan a los módulos de la aplicación. Los módulos utilizan la persistencia compartida. GraphQL consulta información de Inventory y Orders para generar resultados consolidados. El proveedor de pagos es simulado.
-
-## 5. Secuencia general de integración
-
-El flujo principal de compra contempla las siguientes etapas:
-
-1. El usuario revisa los ingredientes disponibles en el catálogo.
-2. Selecciona los ingredientes que desea incorporar a su ensalada.
-3. Administra su selección en el carrito.
-4. Confirma el pedido e ingresa los datos necesarios.
-5. El backend recibe la solicitud y valida los ingredientes, cantidades y precios.
-6. El módulo Orders registra el pedido.
-7. El módulo Payments procesa el pago mediante el proveedor simulado.
-8. Si el pago se aprueba, se actualiza el estado del pedido.
-
-El flujo representa la lógica prevista del caso y las operaciones implementadas en el backend. La conexión efectiva entre las pantallas del frontend y los endpoints debe demostrarse en la etapa de integración correspondiente.
-
-## 6. Separación de responsabilidades
-
-La arquitectura separa las responsabilidades para facilitar el mantenimiento y las pruebas:
-
-- Auth administra la identidad y autenticación.
-- Inventory administra los ingredientes y existencias.
-- Orders concentra las reglas de los pedidos.
-- Clients administra los datos de clientes.
-- Payments gestiona el registro de pagos.
-- GraphQL permite obtener información consolidada.
-- Gateway aplica políticas de acceso.
-- Core centraliza configuración, seguridad y conexión a la base de datos.
-
-Esta separación es lógica y funcional. Los módulos no se despliegan actualmente como servicios independientes.
-
-## 7. Estado de implementación
+## 5. Estado de implementación
 
 | Elemento | Estado |
 |---|---|
-| Backend modular FastAPI | Implementado |
-| Persistencia SQLAlchemy y SQLite | Implementada para desarrollo |
-| API Gateway y políticas | Implementados y probados |
-| GraphQL | Implementado y probado |
-| Proveedor de pagos | Simulado |
-| Integración con Vault | Preparada, pendiente de verificación |
-| Docker Compose | Configurado, pendiente de verificar el despliegue |
-| Integración efectiva con frontend | Pendiente según alcance de la siguiente etapa |
-
-## 8. Conclusión
-
-Fresh Bowl utiliza una arquitectura modular que separa las responsabilidades principales del negocio y permite administrar la información mediante una base de datos compartida.
-
-Esta organización facilita el desarrollo, la validación de reglas de negocio y la aplicación de controles de seguridad. Las tecnologías de despliegue y gestión de secretos están contempladas en la arquitectura, aunque su ejecución debe verificarse antes de considerarlas completamente operativas.
+| Servicios independientes (5) + Gateway | Implementados |
+| Base de datos por servicio | Implementada |
+| Comunicación HTTP entre servicios | Implementada y probada con dobles de prueba |
+| GraphQL agregando por HTTP, con límites y permisos por campo | Implementado y probado |
+| Secretos Vault por servicio, sin valores por defecto | Implementados; verificación en ejecución real pendiente de registrar (ver `DESPLIEGUE.md`) |
+| Docker Compose | Configurado; `docker compose up --build` y `scripts/smoke_test.py` deben ejecutarse y registrarse como evidencia |
+| Frontend conectado al backend real | Implementado (catálogo, pedido y pago) |
+| Pruebas de carga | Pendiente |

@@ -48,7 +48,7 @@ class FakeInventory:
         return {"items": lines, "total": total}
 
 
-class FakeIdentity:
+class FakeClients:
     def __init__(self):
         self.clients = {1}
 
@@ -61,6 +61,6 @@ class DownInventory:
         raise ServiceUnavailable("inventory")
 
 
-class DownIdentity:
+class DownClients:
     def client_exists(self, client_id):
-        raise ServiceUnavailable("identity")
+        raise ServiceUnavailable("clients")

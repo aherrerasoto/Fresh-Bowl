@@ -1,3 +1,5 @@
+from typing import Optional
+
 import strawberry
 from strawberry.extensions import MaxAliasesLimiter, QueryDepthLimiter
 from strawberry.permission import BasePermission
@@ -35,6 +37,32 @@ class IngredientType:
     stock: int
 
 
+async def _ingredient_index(info: Info) -> dict:
+    """Ingredientes de Inventory indexados por id (una sola llamada por consulta)."""
+    cache = info.context.setdefault("_ingredient_index", None)
+
+    if cache is None:
+        data = await resolvers.get_ingredients_data(info.context["inventory"])
+        cache = {item["id"]: item for item in data}
+        info.context["_ingredient_index"] = cache
+
+    return cache
+
+
+@strawberry.type
+class OrderItemType:
+    ingredient_id: int
+    ingredient_name: str
+    quantity: int
+    subtotal: int
+
+    @strawberry.field
+    async def ingredient(self, info: Info) -> Optional[IngredientType]:
+        """Dato vivo de Inventory (stock/precio actual); None si ya no está disponible."""
+        item = (await _ingredient_index(info)).get(self.ingredient_id)
+        return IngredientType(**item) if item else None
+
+
 @strawberry.type
 class OrderType:
     id: int
@@ -42,6 +70,8 @@ class OrderType:
     status: str
     delivery_method: str
     total: int
+    request_id: Optional[str]
+    items: list[OrderItemType]
 
 
 @strawberry.type
@@ -49,6 +79,18 @@ class DashboardType:
     available_ingredients: int
     total_orders: int
     total_sales: int
+
+    @strawberry.field
+    async def recent_orders(self, info: Info, limit: int = 5) -> list[OrderType]:
+        limit = max(1, min(limit, 20))
+        data = await resolvers.get_recent_orders_data(info.context["orders"], limit)
+        return [_to_order_type(item) for item in data]
+
+
+def _to_order_type(item: dict) -> OrderType:
+    return OrderType(
+        **{**item, "items": [OrderItemType(**line) for line in item["items"]]}
+    )
 
 
 @strawberry.type
@@ -61,7 +103,7 @@ class Query:
     @strawberry.field(permission_classes=[_role_permission("orders")])
     async def orders(self, info: Info) -> list[OrderType]:
         data = await resolvers.get_orders_data(info.context["orders"])
-        return [OrderType(**item) for item in data]
+        return [_to_order_type(item) for item in data]
 
     @strawberry.field(permission_classes=[_role_permission("dashboard")])
     async def dashboard(self, info: Info) -> DashboardType:

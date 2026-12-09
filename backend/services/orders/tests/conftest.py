@@ -18,7 +18,7 @@ os.environ["ORDERS_CALLER_KEYS"] = json.dumps(
     }
 )
 os.environ["ORDERS_OUTBOUND_KEYS"] = json.dumps(
-    {"inventory": "out-inventory-key", "identity": "out-identity-key"}
+    {"inventory": "out-inventory-key", "clients": "out-clients-key"}
 )
 
 import pytest  # noqa: E402
@@ -27,10 +27,10 @@ from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
-from helpers import GATEWAY, FakeIdentity, FakeInventory  # noqa: E402
+from helpers import GATEWAY, FakeClients, FakeInventory  # noqa: E402
 from orders_service.database import Base, get_db  # noqa: E402
 from orders_service.integrations import (  # noqa: E402
-    get_identity_client,
+    get_clients_client,
     get_inventory_client,
 )
 from orders_service.main import app  # noqa: E402
@@ -58,15 +58,15 @@ def fake_inventory():
 
 
 @pytest.fixture
-def fake_identity():
-    return FakeIdentity()
+def fake_clients():
+    return FakeClients()
 
 
 @pytest.fixture
-def client(fake_inventory, fake_identity):
+def client(fake_inventory, fake_clients):
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_inventory_client] = lambda: fake_inventory
-    app.dependency_overrides[get_identity_client] = lambda: fake_identity
+    app.dependency_overrides[get_clients_client] = lambda: fake_clients
 
     Base.metadata.drop_all(bind=test_engine)
     Base.metadata.create_all(bind=test_engine)

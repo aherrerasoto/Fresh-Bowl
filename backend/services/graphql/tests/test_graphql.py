@@ -58,12 +58,37 @@ def test_client_role_is_forbidden(client):
     assert response.status_code == 403
 
 
-def test_query_depth_is_limited(client):
-    nested = "{ a: __typename " + "b { c { d { e { f { g } } } } } " + "}"
-    response = run(client, nested)
+def test_nested_query_within_limit_aggregates_orders_and_inventory(client):
+    response = run(
+        client,
+        "{ orders { id items { ingredientName ingredient { name stock } } } }",
+    )
 
-    # La consulta excede la profundidad máxima o no es válida: nunca se ejecuta
-    assert response.json().get("errors")
+    assert response.status_code == 200, response.text
+    orders = response.json()["data"]["orders"]
+    assert orders[0]["items"][0]["ingredient"] == {"name": "Pollo", "stock": 10}
+    assert orders[1]["items"][0]["ingredient"] is None  # ya no está disponible
+
+
+DEEP_QUERY = (
+    "{ dashboard { recentOrders { items { ingredient { name } } } } }"
+)
+
+
+def test_query_deeper_than_limit_is_rejected_and_not_executed(client):
+    response = run(client, DEEP_QUERY)
+
+    body = response.json()
+    assert body.get("data") is None
+    assert "depth" in body["errors"][0]["message"].lower()
+
+
+def test_dashboard_recent_orders_within_limit(client):
+    response = run(client, "{ dashboard { totalOrders recentOrders(limit: 1) { id requestId } } }")
+
+    data = response.json()["data"]["dashboard"]
+    assert data["totalOrders"] == 2
+    assert data["recentOrders"] == [{"id": 2, "requestId": "ui-corr-0300-abcdef"}]
 
 
 def test_alias_abuse_is_limited(client):

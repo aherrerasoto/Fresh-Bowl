@@ -13,7 +13,8 @@ os.environ["ALLOW_ENV_SECRETS"] = "true"
 os.environ["GATEWAY_JWT_SECRET_KEY"] = "clave-solo-para-pruebas-del-gateway"
 os.environ["GATEWAY_OUTBOUND_KEYS"] = json.dumps(
     {
-        "identity": "k-identity",
+        "auth": "k-auth",
+        "clients": "k-clients",
         "inventory": "k-inventory",
         "orders": "k-orders",
         "payments": "k-payments",

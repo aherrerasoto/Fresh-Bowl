@@ -1,0 +1,495 @@
+
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Fresh Bowl | Ensaladas a tu gusto</title>
+
+    <!-- Bootstrap 5 -->
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
+
+    <!-- Estilos propios -->
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+
+<body>
+
+    <!-- ENCABEZADO -->
+    <header class="encabezado">
+        <nav class="navbar navbar-expand-md">
+
+            <a href="index.html" class="logo">
+                🍃 fresh bowl
+            </a>
+
+            <div class="menu">
+                <a href="index.html" class="activo">Inicio</a>
+                <a href="#catalogo">Ingredientes</a>
+                <a href="#carrito">Mi carrito</a>
+                <a href="#" id="navMisPedidos" data-vista="misPedidos" hidden>Mis pedidos</a>
+                <a href="#" id="navPanel" data-vista="panelAdmin" hidden>Panel</a>
+                <a href="#" id="navSesion" data-vista="sesion">Iniciar sesión</a>
+                <span id="navUsuario" class="nav-usuario" hidden></span>
+                <a href="#" id="navSalir" hidden>Salir</a>
+            </div>
+
+        </nav>
+    </header>
+
+
+    <!-- CONTENIDO PRINCIPAL -->
+
+<main class="container">
+
+    <!-- PANTALLA DE INICIO -->
+    <section class="inicio" id="inicio">
+
+        <div class="inicio-texto">
+            <p class="subtitulo">FRESCO. LIBRE. MUY TÚ.</p>
+
+            <h1>Ensaladas<br>a tu gusto</h1>
+
+            <p class="descripcion">
+                Elige tus ingredientes favoritos y crea una
+                ensalada única.
+            </p>
+
+            <button class="btn-principal" id="btnCrear">
+                Crear mi ensalada →
+            </button>
+
+            <p class="precio">
+                Preparada al momento · Desde $5.500
+            </p>
+        </div>
+
+        <div class="inicio-imagen">
+            <img
+                src="https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=900"
+                alt="Ensalada fresca"
+            >
+            <span class="etiqueta">
+                100% ingredientes frescos
+            </span>
+        </div>
+
+    </section>
+
+
+    <!-- CATÁLOGO DE INGREDIENTES -->
+    <section id="catalogo" class="catalogo">
+
+        <div class="catalogo-encabezado">
+            <div>
+                <h2>Catálogo de ingredientes</h2>
+                <p>Frescura en cada elección. Tú pones la mezcla.</p>
+            </div>
+
+            <input
+                type="text"
+                id="buscador"
+                placeholder="Buscar ingredientes..."
+            >
+        </div>
+
+        <!-- CATEGORÍAS -->
+        <div class="categorias">
+            <button class="categoria activa" data-categoria="Todos">Todos</button>
+            <button class="categoria" data-categoria="Bases">Bases</button>
+            <button class="categoria" data-categoria="Proteínas">Proteínas</button>
+            <button class="categoria" data-categoria="Vegetales">Vegetales</button>
+            <button class="categoria" data-categoria="Complementos">Complementos</button>
+            <button class="categoria" data-categoria="Aderezos">Aderezos</button>
+        </div>
+
+        <p id="cantidadIngredientes">Cargando ingredientes...</p>
+
+        <!-- AQUÍ JAVASCRIPT CREARÁ LAS TARJETAS -->
+        <div class="row g-4" id="listaIngredientes"></div>
+        
+<!-- RESUMEN DE INGREDIENTES SELECCIONADOS -->
+<section class="resumen-seleccion">
+
+    <h3>Tu selección</h3>
+
+    <p id="mensajeSeleccion">
+        Todavía no has seleccionado ingredientes.
+    </p>
+
+    <ul id="listaSeleccionados"></ul>
+
+    <div class="total-seleccion">
+        <span>Total adicional:</span>
+        <strong id="totalSeleccion">$0</strong>
+        <button class="btn-principal" id="btnContinuar">
+    Continuar con mi ensalada →
+</button>
+    </div>
+
+</section>
+
+
+    </section>
+
+<!-- PANTALLA DE PERSONALIZACIÓN -->
+<section id="personalizacion" class="personalizacion">
+
+    <p class="subtitulo">TU MEZCLA EMPIEZA AQUÍ</p>
+
+    <h2>Crea tu ensalada</h2>
+
+    <p class="descripcion">
+        Un bowl tan único como tú.
+    </p>
+
+    <div class="row g-4 mt-3">
+
+        <!-- OPCIONES -->
+        <div class="col-lg-7">
+
+            <h3>01. Elige el tamaño</h3>
+
+            <label class="opcion-tamano">
+                <input
+                    type="radio"
+                    name="tamano"
+                    value="normal"
+                    checked
+                >
+                <span>
+                    <strong>Normal</strong>
+                    <small>$5.500 · 500 ml</small>
+                </span>
+            </label>
+
+            <label class="opcion-tamano">
+                <input
+                    type="radio"
+                    name="tamano"
+                    value="grande"
+                >
+                <span>
+                    <strong>Grande</strong>
+                    <small>$7.500 · 750 ml</small>
+                </span>
+            </label>
+
+            <h3 class="mt-4">02. Tus ingredientes</h3>
+
+            <p>
+                Estos son los ingredientes que seleccionaste
+                en el catálogo:
+            </p>
+
+            <ul id="resumenPersonalizacion"></ul>
+
+        </div>
+
+        <!-- RESUMEN DEL PRECIO -->
+        <div class="col-lg-5">
+
+            <div class="panel-personalizacion">
+
+                <h3>Tu Fresh Bowl</h3>
+
+                <p>Una buena mezcla, hecha por ti.</p>
+
+                <p id="tamanoResumen">Tamaño: Normal</p>
+
+                <div class="precio-final">
+                    <span>Precio total</span>
+                    <strong id="precioPersonalizacion">
+                        $5.500
+                    </strong>
+                </div>
+
+                <button
+                    class="btn-principal w-100 mt-3"
+                    id="btnVolverCatalogo"
+                >
+                    Volver al catálogo
+                </button>
+
+                <button
+                   class="btn-principal w-100 mt-3"
+                   id="btnAgregarCarrito"
+>
+                   Agregar al carrito →
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- PANTALLA DEL CARRITO -->
+<section id="carrito" class="carrito">
+
+    <p class="subtitulo">CASI LISTO PARA DISFRUTAR</p>
+
+    <h2>Mi carrito</h2>
+
+    <p class="descripcion">
+        Tu próxima comida favorita está aquí.
+    </p>
+
+    <div class="row g-4 mt-3">
+
+        <!-- PRODUCTO -->
+        <div class="col-lg-8">
+
+            <div class="producto-carrito">
+
+                <div>
+                    <h3>Tu Fresh Bowl</h3>
+
+                    <p id="carritoTamano">Tamaño: Normal</p>
+
+                    <p>Ingredientes seleccionados:</p>
+
+                    <ul id="carritoIngredientes"></ul>
+                </div>
+
+                <div class="precio-carrito">
+                    <span>Precio de la ensalada</span>
+                    <strong id="carritoPrecio">$5.500</strong>
+                </div>
+
+            </div>
+
+            <form id="formCliente" class="formulario-cliente" novalidate>
+
+                <h3>Datos para tu pedido</h3>
+
+                <label for="clienteNombre">Nombre</label>
+                <input id="clienteNombre" type="text" minlength="2" maxlength="120" required autocomplete="name">
+
+                <label for="clienteCorreo">Correo electrónico</label>
+                <input id="clienteCorreo" type="email" maxlength="150" required autocomplete="email">
+
+                <label for="clienteTelefono">Teléfono</label>
+                <input id="clienteTelefono" type="tel" minlength="8" maxlength="20" pattern="[0-9+()\- ]+" required autocomplete="tel">
+
+                <label for="tipoEntrega">Entrega</label>
+                <select id="tipoEntrega">
+                    <option value="retiro">Retiro en el local</option>
+                    <option value="despacho">Despacho a domicilio</option>
+                </select>
+
+                <div id="grupoDireccion" hidden>
+                    <label for="direccionEntrega">Dirección de despacho</label>
+                    <input id="direccionEntrega" type="text" maxlength="200" autocomplete="street-address">
+                </div>
+
+                <label for="metodoPago">Método de pago (simulado)</label>
+                <select id="metodoPago">
+                    <option value="tarjeta">Tarjeta</option>
+                    <option value="transferencia">Transferencia</option>
+                </select>
+
+                <p id="mensajePedido" class="mensaje-pedido" role="alert" hidden></p>
+
+            </form>
+
+        </div>
+
+        <!-- RESUMEN DEL PEDIDO -->
+        <div class="col-lg-4">
+
+            <div class="resumen-carrito">
+
+                <h3>Resumen del pedido</h3>
+
+                <div class="fila-total">
+                    <span>Subtotal</span>
+                    <strong id="carritoSubtotal">$5.500</strong>
+                </div>
+
+                <div class="fila-total total-final">
+                    <span>Total estimado</span>
+                    <strong id="carritoTotal">$5.500</strong>
+                </div>
+
+                <button
+                    class="btn-principal w-100"
+                    id="btnConfirmarPedido"
+                >
+                    Confirmar pedido →
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+
+<!-- PANTALLA DE CONFIRMACIÓN -->
+<section id="confirmacion" class="confirmacion">
+
+    <div class="icono-confirmacion">✓</div>
+
+    <h2>¡Pedido confirmado!</h2>
+
+    <p class="descripcion">
+        Tu mezcla favorita ya está en buenas manos.
+    </p>
+
+    <p class="numero-pedido" id="numeroPedido">
+        PEDIDO #FB-0000
+    </p>
+
+    <p class="codigo-seguimiento" id="codigoSeguimiento"></p>
+
+    <div class="detalle-confirmacion">
+
+        <h3>Resumen del pedido</h3>
+
+        <h4>Tu Fresh Bowl</h4>
+
+        <p id="confirmacionTamano"></p>
+
+        <ul id="confirmacionIngredientes"></ul>
+
+        <div class="fila-total total-final">
+            <span>Total del pedido</span>
+            <strong id="confirmacionTotal">$0</strong>
+        </div>
+
+    </div>
+
+    <button class="btn-principal" id="btnVolverInicio">
+        Volver al inicio
+    </button>
+
+</section>
+
+
+<!-- PANTALLA: INICIAR SESIÓN / CREAR CUENTA -->
+<section id="sesion" class="vista">
+
+    <h2>Tu cuenta</h2>
+
+    <p id="avisoSesion" class="aviso-sesion" role="status" hidden></p>
+
+    <div class="vista-columnas">
+
+        <form id="formLogin" class="formulario-cliente" novalidate>
+            <h3>Iniciar sesión</h3>
+
+            <label for="loginCorreo">Correo electrónico</label>
+            <input id="loginCorreo" type="email" required autocomplete="username">
+
+            <label for="loginClave">Contraseña</label>
+            <input id="loginClave" type="password" required autocomplete="current-password">
+
+            <p id="mensajeLogin" class="mensaje-pedido" role="alert" hidden></p>
+
+            <button type="submit" class="btn-principal" id="btnLogin">Ingresar</button>
+        </form>
+
+        <form id="formRegistro" class="formulario-cliente" novalidate>
+            <h3>Crear cuenta de cliente</h3>
+
+            <label for="registroNombre">Nombre completo</label>
+            <input id="registroNombre" type="text" minlength="2" maxlength="120" required autocomplete="name">
+
+            <label for="registroCorreo">Correo electrónico</label>
+            <input id="registroCorreo" type="email" maxlength="150" required autocomplete="email">
+
+            <label for="registroClave">Contraseña (mínimo 8 caracteres)</label>
+            <input id="registroClave" type="password" minlength="8" maxlength="128" required autocomplete="new-password">
+
+            <p id="mensajeRegistro" class="mensaje-pedido" role="alert" hidden></p>
+
+            <button type="submit" class="btn-principal" id="btnRegistro">Crear cuenta</button>
+        </form>
+
+    </div>
+
+</section>
+
+
+<!-- PANTALLA: MIS PEDIDOS -->
+<section id="misPedidos" class="vista">
+
+    <h2>Mis pedidos</h2>
+    <p class="descripcion">Solo ves los pedidos asociados a tu cuenta.</p>
+
+    <p id="mensajeMisPedidos" class="mensaje-pedido" role="alert" hidden></p>
+
+    <div id="listaMisPedidos" class="lista-pedidos"></div>
+
+    <form id="formConsultaPedido" class="formulario-cliente consulta-pedido" novalidate>
+        <h3>Consultar un pedido por número</h3>
+
+        <label for="consultaNumero">Número de pedido</label>
+        <input id="consultaNumero" type="number" min="1" required>
+
+        <button type="submit" class="btn-principal" id="btnConsulta">Consultar</button>
+
+        <p id="resultadoConsulta" class="mensaje-pedido" role="status" hidden></p>
+    </form>
+
+</section>
+
+
+<!-- PANTALLA: PANEL DE ADMINISTRACIÓN (GraphQL) -->
+<section id="panelAdmin" class="vista">
+
+    <h2>Panel de administración</h2>
+    <p class="descripcion">
+        Una sola consulta GraphQL reúne datos de Inventario y de Pedidos.
+    </p>
+
+    <p id="mensajePanel" class="mensaje-pedido" role="alert" hidden></p>
+
+    <div class="kpis" id="kpisPanel"></div>
+
+    <div class="panel-acciones">
+        <button class="btn-principal" id="btnActualizarPanel">Actualizar datos</button>
+        <button class="btn-secundario" id="btnConsultaProfunda">
+            Probar consulta demasiado profunda
+        </button>
+    </div>
+
+    <p id="resultadoProfunda" class="mensaje-pedido" role="status" hidden></p>
+
+    <h3>Pedidos recientes <small>(Orders)</small></h3>
+    <div id="tablaPedidosPanel" class="tabla-scroll"></div>
+
+    <h3>Ingredientes disponibles <small>(Inventory)</small></h3>
+    <div id="tablaIngredientesPanel" class="tabla-scroll"></div>
+
+</section>
+
+
+</main>
+
+<footer class="traza">
+    <p id="trazaSolicitud" aria-live="polite">Aún no se ha realizado ninguna solicitud.</p>
+</footer>
+
+
+
+    <!-- JAVASCRIPT -->
+    <script src="js/config.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/sesion.js"></script>
+    <script src="js/panel.js"></script>
+
+</body>
+</html>

@@ -13,7 +13,8 @@ BACKEND = Path(__file__).resolve().parents[1]
 
 SUITES = [
     BACKEND / "gateway",
-    BACKEND / "services" / "identity",
+    BACKEND / "services" / "auth",
+    BACKEND / "services" / "clients",
     BACKEND / "services" / "inventory",
     BACKEND / "services" / "orders",
     BACKEND / "services" / "payments",

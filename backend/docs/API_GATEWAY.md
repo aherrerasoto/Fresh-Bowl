@@ -11,17 +11,17 @@ Un **proceso independiente** (`gateway/gateway_service`) que actúa como proxy i
 3. Busca la política (ruta + método); si no existe → **403** (*denegar por defecto*).
 4. Si la ruta es protegida: valida el JWT de la cookie (firma, expiración, rol). Sin sesión → **401**; rol no autorizado → **403**. La solicitud **no se reenvía**.
 5. Construye una solicitud nueva: copia solo `Content-Type`, `Accept`, `Accept-Language` y `User-Agent`; **descarta `Cookie`** y cualquier `X-User-*`/`X-Service-*` enviado por el cliente; agrega la identidad validada y la clave del servicio destino.
-6. Reenvía y devuelve la respuesta (incluidos `Set-Cookie` del login). Servicio caído → **502**; demasiado lento → **504**.
+6. Reenvía (con el mismo `X-Request-Id`, ver correlación) y devuelve la respuesta (incluidos `Set-Cookie` del login). Servicio caído → **502**; demasiado lento → **504**.
 
 ## 3. Rutas y políticas
 
 | Prefijo externo | Servicio | Política |
 |---|---|---|
 | `/api/v1/ingredients` | inventory | GET público; POST/PATCH/DELETE administrador |
-| `/api/v1/clients` | identity | administrador |
-| `/api/v1/orders` | orders | POST público; GET/PATCH administrador y técnico |
+| `/api/v1/clients` | clients | administrador |
+| `/api/v1/orders` | orders | POST público (identifica al propietario si hay sesión); `GET /`, `PATCH` administrador y técnico; `GET /mine` y `GET /{id}` cualquier rol autenticado (Orders aplica la propiedad: 403 si el pedido es ajeno) |
 | `/api/v1/payments` | payments | POST público; GET administrador y técnico |
-| `/api/v1/auth` | identity | POST público; `GET /me` cualquier rol autenticado |
+| `/api/v1/auth` | auth | POST público; `GET /me` cualquier rol autenticado |
 | `/api/v1/graphql` | graphql | GET/POST administrador y técnico |
 | `/api/v1/gateway/status` | gateway | público |
 | `/api/v1/gateway/policies` | gateway | administrador (antes era público) |

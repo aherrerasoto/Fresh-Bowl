@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 
 from fb_common.http_client import register_error_handlers
+from fb_common.observability import RequestIdMiddleware
 from fb_common.service_auth import ServiceAuthMiddleware
 
 from inventory_service.config import settings
@@ -23,6 +24,7 @@ if settings.SEED_ON_START:
         seed_ingredients(_db, settings.DEFAULT_SEED_STOCK)
 
 app.add_middleware(ServiceAuthMiddleware, caller_keys=settings.CALLER_KEYS)
+app.add_middleware(RequestIdMiddleware, service_name="inventory")
 register_error_handlers(app)
 
 app.include_router(ingredients_router, prefix="/api/v1")

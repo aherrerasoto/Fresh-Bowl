@@ -58,6 +58,10 @@ class SecretsProvider:
                 timeout=5,
             )
 
+            if not client.is_authenticated():
+                raise SecretsError(
+                    f"Vault rechazó el token del servicio '{self.service}'"
+                )
 
             response = client.secrets.kv.v2.read_secret_version(
                 path=f"{self._base_path}/{self.service}",

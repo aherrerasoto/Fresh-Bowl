@@ -2,8 +2,8 @@
 #
 #   navegador -> frontend (nginx) ........ puerto 8080
 #   navegador -> gateway ................. puerto 8000  (ÚNICO servicio de API expuesto)
-#   gateway -> identity | inventory | orders | payments | graphql   (red interna)
-#   orders -> inventory, identity ; payments -> orders ; graphql -> inventory, orders
+#   gateway -> auth | clients | inventory | orders | payments | graphql   (red interna)
+#   orders -> inventory, clients ; payments -> orders ; graphql -> inventory, orders
 #
 # Cada servicio tiene su propia base de datos (volumen propio), su propia
 # política y token de Vault, y no publica puertos al host.
@@ -53,27 +53,45 @@ services:
     networks: [internal]
     volumes:
       - ./vault/init.sh:/init.sh:ro
-      - token-identity:/tokens/identity
+      - token-auth:/tokens/auth
+      - token-clients:/tokens/clients
       - token-inventory:/tokens/inventory
       - token-orders:/tokens/orders
       - token-payments:/tokens/payments
       - token-graphql:/tokens/graphql
       - token-gateway:/tokens/gateway
 
-  identity:
+  auth:
     <<: *service
     build:
       context: .
-      dockerfile: services/identity/Dockerfile
-    container_name: freshbowl-identity
+      dockerfile: services/auth/Dockerfile
+    container_name: freshbowl-auth
     environment:
       <<: *vault-env
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     volumes:
-      - identity-data:/app/data
-      - token-identity:/run/vault:ro
+      - auth-data:/app/data
+      - token-auth:/run/vault:ro
     healthcheck: &health8001
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  clients:
+    <<: *service
+    build:
+      context: .
+      dockerfile: services/clients/Dockerfile
+    container_name: freshbowl-clients
+    environment:
+      <<: *vault-env
+    volumes:
+      - clients-data:/app/data
+      - token-clients:/run/vault:ro
+    healthcheck: &health8006
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8006/health')"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -105,7 +123,7 @@ services:
     environment:
       <<: *vault-env
       INVENTORY_URL: http://inventory:8002
-      IDENTITY_URL: http://identity:8001
+      CLIENTS_URL: http://clients:8006
     volumes:
       - orders-data:/app/data
       - token-orders:/run/vault:ro
@@ -160,7 +178,8 @@ services:
     networks: [internal, edge]
     environment:
       <<: *vault-env
-      IDENTITY_URL: http://identity:8001
+      AUTH_URL: http://auth:8001
+      CLIENTS_URL: http://clients:8006
       INVENTORY_URL: http://inventory:8002
       ORDERS_URL: http://orders:8003
       PAYMENTS_URL: http://payments:8004
@@ -191,11 +210,13 @@ networks:
   edge: {}
 
 volumes:
-  identity-data:
+  auth-data:
+  clients-data:
   inventory-data:
   orders-data:
   payments-data:
-  token-identity:
+  token-auth:
+  token-clients:
   token-inventory:
   token-orders:
   token-payments:

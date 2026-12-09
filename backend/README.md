@@ -1,11 +1,12 @@
 # Fresh Bowl – Backend (microservicios)
 
-Sistema para un local de ensaladas personalizadas. El backend se compone de **cuatro servicios de dominio** (Identity, Inventory, Orders, Payments), un servicio **GraphQL** de agregación y un **API Gateway**, cada uno como proceso autónomo con sus propios datos y secretos.
+Sistema para un local de ensaladas personalizadas. El backend se compone de **cinco servicios de dominio** (Auth, Clients, Inventory, Orders, Payments), un servicio **GraphQL** de agregación y un **API Gateway**, cada uno como proceso autónomo con sus propios datos y secretos.
 
 ```text
-Navegador ──► Gateway :8000 ──► identity :8001   (usuarios, clientes)      identity.db
+Navegador ──► Gateway :8000 ──► auth :8001       (usuarios, sesión)        auth.db
+                          ├──► clients :8006    (fichas de clientes)      clients.db
                           ├──► inventory :8002  (ingredientes)             inventory.db
-                          ├──► orders :8003 ──► inventory, identity        orders.db
+                          ├──► orders :8003 ──► inventory, clients       orders.db
                           ├──► payments :8004 ─► orders                    payments.db
                           └──► graphql :8005 ──► inventory, orders         (sin BD)
                  Vault: un token y una política por servicio
@@ -32,7 +33,7 @@ Se conservaron los modelos, rutas públicas (`/api/v1/...`), esquemas y reglas d
 cd backend
 copy .env.example .env            # defina VAULT_ROOT_TOKEN
 docker compose up --build -d
-docker compose exec identity python -m identity_service.create_admin
+docker compose exec auth python -m auth_service.create_admin
 python scripts/smoke_test.py      # frontend en http://localhost:8080
 
 # Sin Docker
@@ -65,3 +66,21 @@ Cliente (registro y pedidos), técnico (pedidos, pagos, GraphQL) y administrador
 ## Limitaciones conocidas
 
 Ver `docs/DESPLIEGUE.md` §7: SQLite, Vault en modo desarrollo, pago simulado, stock no descontado, consistencia eventual pedido/pago, sin pruebas de carga medidas.
+
+
+## Unidad 3: integración frontend–backend y validación
+
+| Tema | Qué hay ahora |
+|---|---|
+| Servicios | `auth` (usuarios y sesión, :8001) y `clients` (fichas de clientes, :8006) son procesos y bases separados |
+| Propiedad | Cada pedido guarda `owner_user_id` (de la sesión validada por el Gateway). `GET /orders/mine`; `GET /orders/{id}` responde 403 si el pedido es de otra persona |
+| Idempotencia | `POST /orders/` acepta `Idempotency-Key`: mismo cliente + misma clave + mismo contenido = mismo pedido (200, `Idempotent-Replay: true`); distinto contenido = 409 |
+| Correlación | `X-Request-Id` nace en el navegador, pasa por Gateway → servicios (log `request_id=…`) y se guarda en `orders.request_id` / `payments.request_id` |
+| GraphQL | `dashboard.recentOrders → items → ingredient` agrega Orders + Inventory; profundidad máxima 3 (la consulta de 4 niveles se rechaza) |
+| Frontend | Login/registro, «Mis pedidos», panel de administración (GraphQL), aviso de sesión expirada y mensajes distintos por tipo de error |
+| Restauración | `python scripts/dev_run.py --reset --seed` borra las bases locales y crea cuentas por rol (`admin@`, `tecnico@`, `cliente1@`, `cliente2@` + `freshbowl.test`) y un pedido por cliente |
+| Pruebas | `python scripts/run_tests.py` (181 pruebas de backend) y `python -m pytest e2e -v` (Playwright, escritorio y móvil; ver `e2e/README.md`) |
+| Expediente | Plantillas con IDs F/R/CA/P/RUN/E en `docs/expediente/` |
+
+Con Docker las cuentas se crean con
+`docker compose exec auth python -m auth_service.seed_users --password "<clave>"`.

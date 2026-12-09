@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -7,12 +7,26 @@ from orders_service.database import Base
 
 class Order(Base):
     __tablename__ = "orders"
+    __table_args__ = (
+        UniqueConstraint("owner_user_id", "idempotency_key", name="uq_order_owner_idem"),
+    )
 
     id = Column(Integer, primary_key=True, index=True)
 
     # Referencia lógica a Identity. NO es clave foránea: esa tabla pertenece
     # a otro servicio y otra base de datos.
     client_id = Column(Integer, nullable=True, index=True)
+
+    # Propietario del pedido: id de usuario (servicio Auth) tomado de la
+    # identidad que valida el Gateway, NUNCA del cuerpo de la solicitud.
+    # NULL = pedido de invitado.
+    owner_user_id = Column(Integer, nullable=True, index=True)
+
+    # Idempotencia: misma clave + mismo contenido = mismo pedido (reintentos).
+    idempotency_key = Column(String(80), nullable=True)
+    # Id de correlación de la solicitud que creó el pedido (evidencia UI -> dato)
+    request_id = Column(String(64), nullable=True)
+    request_hash = Column(String(64), nullable=True)
 
     customer_name = Column(String(120), nullable=False)
     customer_email = Column(String(150), nullable=False)

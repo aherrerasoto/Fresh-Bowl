@@ -6,13 +6,15 @@
 |---|---|---|---|---|
 | R01 | GET | /ingredients/ , /ingredients/{id} | Público | inventory |
 | R02 | POST, PATCH, DELETE | /ingredients/... | Administrador | inventory |
-| R03 | GET, POST, PATCH, DELETE | /clients/... | Administrador | identity |
+| R03 | GET, POST, PATCH, DELETE | /clients/... | Administrador | clients |
 | R04 | POST | /orders/ | Público | orders |
-| R05 | GET, PATCH | /orders/..., /orders/{id}/status | Administrador y técnico | orders |
+| R05 | GET (listado), PATCH | /orders/, /orders/{id}/status | Administrador y técnico | orders |
+| R13 | GET | /orders/mine | Cualquier rol autenticado (solo los propios) | orders |
+| R14 | GET | /orders/{id} | Autenticado: personal cualquiera; cliente solo el propio (403 si es ajeno) | orders |
 | R06 | POST | /payments/ | Público | payments |
 | R07 | GET | /payments/... | Administrador y técnico | payments |
-| R08 | POST | /auth/register, /auth/login, /auth/logout | Público | identity |
-| R09 | GET | /auth/me | Cualquier rol autenticado | identity |
+| R08 | POST | /auth/register, /auth/login, /auth/logout | Público | auth |
+| R09 | GET | /auth/me | Cualquier rol autenticado | auth |
 | R10 | GET, POST | /graphql | Administrador y técnico | graphql |
 | R11 | GET | /gateway/status | Público | gateway |
 | R12 | GET | /gateway/policies | Administrador | gateway |
@@ -25,7 +27,7 @@ Todo lo no listado se **deniega** (404 si el prefijo no existe, 403 si no hay po
 |---|---|---|---|
 | `POST /internal/v1/ingredients/quote` | inventory | orders | Validar disponibilidad y calcular precios |
 | `GET /api/v1/ingredients/?available=true` | inventory | graphql (y gateway) | Listar disponibles |
-| `GET /internal/v1/clients/{id}` | identity | orders | Confirmar que el cliente existe y está activo |
+| `GET /internal/v1/clients/{id}` | clients | orders | Confirmar que el cliente existe y está activo |
 | `GET /internal/v1/orders/` | orders | graphql | Listar pedidos |
 | `GET /internal/v1/orders/summary` | orders | graphql | Total de pedidos y ventas no canceladas |
 | `GET /internal/v1/orders/{id}` | orders | payments, graphql | Leer un pedido |
@@ -37,7 +39,7 @@ Resumen; matriz completa, rotación y limitaciones en `SECRETOS_VAULT.md`.
 
 | Referencia | Quién la conoce | Finalidad |
 |---|---|---|
-| `JWT_SECRET_KEY` | identity (firma), gateway (verifica) | Sesión de usuario |
+| `JWT_SECRET_KEY` | auth (firma), gateway (verifica) | Sesión de usuario |
 | `DATABASE_URL` | solo el servicio dueño de esa base | Conexión a su base |
 | `CALLER_KEYS` | cada servicio destino | Autenticar a quienes lo llaman |
 | `OUTBOUND_KEYS` | cada servicio llamador | Autenticarse ante sus destinos |

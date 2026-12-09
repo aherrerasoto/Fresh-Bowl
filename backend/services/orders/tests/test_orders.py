@@ -214,3 +214,184 @@ def test_client_role_cannot_list_orders(client):
     response = client.get("/api/v1/orders/", headers=as_role("cliente"))
 
     assert response.status_code == 403
+
+
+# ------------------------------------------------- propiedad e idempotencia
+def test_order_owner_comes_from_identity_not_from_body(client):
+    response = client.post(
+        "/api/v1/orders/",
+        json=order_data(owner_user_id=999),
+        headers=as_role("cliente", user_id=7),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["owner_user_id"] == 7
+
+
+def test_guest_order_has_no_owner(client):
+    assert create_test_order(client)["owner_user_id"] is None
+
+
+def test_my_orders_returns_only_own_orders(client):
+    mine = as_role("cliente", user_id=7)
+    other = as_role("cliente", user_id=8)
+    client.post("/api/v1/orders/", json=order_data(), headers=mine)
+    client.post("/api/v1/orders/", json=order_data(), headers=other)
+    create_test_order(client)  # invitado
+
+    response = client.get("/api/v1/orders/mine", headers=mine)
+
+    assert response.status_code == 200
+    assert [o["owner_user_id"] for o in response.json()] == [7]
+
+
+def test_my_orders_requires_login(client):
+    assert client.get("/api/v1/orders/mine").status_code == 401
+
+
+def test_client_can_read_own_order(client):
+    headers = as_role("cliente", user_id=7)
+    order = client.post("/api/v1/orders/", json=order_data(), headers=headers).json()
+
+    assert client.get(f"/api/v1/orders/{order['id']}", headers=headers).status_code == 200
+
+
+def test_client_cannot_read_foreign_order(client):
+    order = client.post(
+        "/api/v1/orders/", json=order_data(), headers=as_role("cliente", user_id=7)
+    ).json()
+
+    response = client.get(
+        f"/api/v1/orders/{order['id']}", headers=as_role("cliente", user_id=8)
+    )
+
+    assert response.status_code == 403
+
+
+def test_client_cannot_read_guest_order(client):
+    order = create_test_order(client)
+
+    response = client.get(
+        f"/api/v1/orders/{order['id']}", headers=as_role("cliente", user_id=7)
+    )
+
+    assert response.status_code == 403
+
+
+def test_staff_can_read_any_order(client):
+    order = client.post(
+        "/api/v1/orders/", json=order_data(), headers=as_role("cliente", user_id=7)
+    ).json()
+
+    assert client.get(f"/api/v1/orders/{order['id']}", headers=ADMIN).status_code == 200
+    assert (
+        client.get(
+            f"/api/v1/orders/{order['id']}", headers=as_role("tecnico", user_id=3)
+        ).status_code
+        == 200
+    )
+
+
+def test_unknown_order_is_404_for_client(client):
+    response = client.get("/api/v1/orders/9999", headers=as_role("cliente", user_id=7))
+
+    assert response.status_code == 404
+
+
+def test_idempotent_retry_returns_same_order_and_charges_once(client, fake_inventory):
+    headers = {**as_role("cliente", user_id=7), "Idempotency-Key": "clave-reintento-001"}
+
+    first = client.post("/api/v1/orders/", json=order_data(), headers=headers)
+    second = client.post("/api/v1/orders/", json=order_data(), headers=headers)
+
+    assert first.status_code == 201
+    assert second.status_code == 200
+    assert second.headers["Idempotent-Replay"] == "true"
+    assert second.json()["id"] == first.json()["id"]
+    assert len(fake_inventory.calls) == 1  # no se volvió a cotizar ni a descontar
+    assert len(client.get("/api/v1/orders/mine", headers=as_role("cliente", user_id=7)).json()) == 1
+
+
+def test_same_key_with_different_content_is_409(client):
+    headers = {**as_role("cliente", user_id=7), "Idempotency-Key": "clave-reintento-002"}
+    client.post("/api/v1/orders/", json=order_data(), headers=headers)
+
+    response = client.post(
+        "/api/v1/orders/",
+        json=order_data(items=[{"ingredient_id": 1, "quantity": 5}]),
+        headers=headers,
+    )
+
+    assert response.status_code == 409
+
+
+def test_same_key_from_another_user_creates_separate_order(client):
+    key = {"Idempotency-Key": "clave-compartida-03"}
+    a = client.post("/api/v1/orders/", json=order_data(), headers={**as_role("cliente", 7), **key})
+    b = client.post("/api/v1/orders/", json=order_data(), headers={**as_role("cliente", 8), **key})
+
+    assert a.status_code == b.status_code == 201
+    assert a.json()["id"] != b.json()["id"]
+
+
+def test_short_idempotency_key_is_rejected(client):
+    response = client.post(
+        "/api/v1/orders/", json=order_data(), headers={"Idempotency-Key": "x"}
+    )
+
+    assert response.status_code == 422
+
+
+def test_without_key_each_post_creates_an_order(client):
+    first = create_test_order(client)
+    second = create_test_order(client)
+
+    assert first["id"] != second["id"]
+
+
+# ------------------------------------------------------------ correlación
+def test_response_echoes_incoming_request_id(client):
+    response = client.post(
+        "/api/v1/orders/",
+        json=order_data(),
+        headers={"X-Request-Id": "ui-corr-0001-abcdef"},
+    )
+
+    assert response.headers["X-Request-Id"] == "ui-corr-0001-abcdef"
+
+
+def test_order_stores_request_id_for_traceability(client):
+    response = client.post(
+        "/api/v1/orders/",
+        json=order_data(),
+        headers={"X-Request-Id": "ui-corr-0002-abcdef"},
+    )
+
+    assert response.json()["request_id"] == "ui-corr-0002-abcdef"
+    fetched = client.get(f"/api/v1/orders/{response.json()['id']}", headers=ADMIN)
+    assert fetched.json()["request_id"] == "ui-corr-0002-abcdef"
+
+
+def test_invalid_request_id_is_replaced_not_trusted(client):
+    response = client.get("/api/v1/orders/", headers={**ADMIN, "X-Request-Id": "corto"})
+
+    rid = response.headers["X-Request-Id"]
+    assert rid != "corto" and len(rid) == 32
+
+
+def test_request_id_is_logged_with_caller_and_user(client, caplog):
+    import logging
+
+    logger = logging.getLogger("freshbowl.access")
+    logger.addHandler(caplog.handler)
+    try:
+        with caplog.at_level(logging.INFO, logger="freshbowl.access"):
+            client.get(
+                "/api/v1/orders/mine",
+                headers={**as_role("cliente", 7), "X-Request-Id": "ui-corr-0003-abcdef"},
+            )
+    finally:
+        logger.removeHandler(caplog.handler)
+
+    line = next(r.getMessage() for r in caplog.records if "ui-corr-0003-abcdef" in r.getMessage())
+    assert "service=orders" in line and "caller=gateway" in line and "user=7" in line

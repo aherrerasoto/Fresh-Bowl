@@ -8,11 +8,12 @@ Describir los sistemas que participan, sus responsabilidades, cómo se comunican
 
 | Sistema | Responsabilidad | Tecnología | Datos propios | Se comunica con |
 |---|---|---|---|---|
-| Frontend | Catálogo, personalización, carrito y confirmación | HTML, CSS, JS, Bootstrap | — | Gateway (HTTP) |
+| Frontend | Catálogo, carrito, login, mis pedidos, panel admin (GraphQL), manejo de sesión expirada | HTML, CSS, JS, Bootstrap | — | Gateway (HTTP) |
 | **API Gateway** (proceso propio) | Validar sesión JWT, aplicar políticas, reenviar | FastAPI + httpx | — | Todos los servicios |
-| **Identity** | Registro, login, clientes | FastAPI, SQLAlchemy, Argon2, JWT | `identity.db` | — |
+| **Auth** | Registro, login, sesión (cookie JWT), usuarios y roles | FastAPI, SQLAlchemy, Argon2, JWT | `auth.db` | — |
+| **Clients** | Fichas de clientes (datos de contacto) | FastAPI, SQLAlchemy | `clients.db` | — |
 | **Inventory** | Ingredientes, precios, stock, cotización | FastAPI, SQLAlchemy | `inventory.db` | — |
-| **Orders** | Pedidos y sus estados | FastAPI, SQLAlchemy | `orders.db` | Inventory, Identity |
+| **Orders** | Pedidos y sus estados | FastAPI, SQLAlchemy | `orders.db` | Inventory, Clients |
 | **Payments** | Pagos (proveedor simulado) | FastAPI, SQLAlchemy | `payments.db` | Orders |
 | **GraphQL** | Consultas agregadas | Strawberry | ninguno | Inventory, Orders |
 | Vault | Secretos por servicio | HashiCorp Vault | secretos | Todos (lectura de lo propio) |

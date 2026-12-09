@@ -6,6 +6,8 @@ se reenvía a ningún servicio.
 roles == []  -> ruta pública (no requiere sesión)
 roles == [..] -> requiere sesión con alguno de esos roles
 """
+import re
+
 from gateway_service.config import settings
 
 ACCESS_POLICIES = [
@@ -21,6 +23,19 @@ ACCESS_POLICIES = [
         "roles": ["administrador"],
     },
     {"path": "/api/v1/orders", "methods": ["POST"], "roles": []},
+    # Pedidos propios: el Gateway exige sesión; Orders decide a quién pertenece
+    # cada pedido (propiedad) y responde 403 si es de otra persona.
+    {
+        "path": "/api/v1/orders/mine",
+        "methods": ["GET"],
+        "roles": ["cliente", "tecnico", "administrador"],
+    },
+    {
+        "path": "/api/v1/orders",
+        "pattern": r"^/api/v1/orders/\d+/?$",
+        "methods": ["GET"],
+        "roles": ["cliente", "tecnico", "administrador"],
+    },
     {
         "path": "/api/v1/orders",
         "methods": ["GET", "PATCH"],
@@ -53,7 +68,13 @@ def _matches(path: str, base_path: str) -> bool:
 def get_required_roles(path: str, method: str):
     """Roles exigidos o None si no existe política (se deniega)."""
     for policy in ACCESS_POLICIES:
-        if _matches(path, policy["path"]) and method in policy["methods"]:
+        if method not in policy["methods"]:
+            continue
+
+        if "pattern" in policy:
+            if re.fullmatch(policy["pattern"], path):
+                return policy["roles"]
+        elif _matches(path, policy["path"]):
             return policy["roles"]
 
     return None

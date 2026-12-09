@@ -7,6 +7,11 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 
+from fb_common.observability import (
+    REQUEST_ID_HEADER,
+    RequestIdMiddleware,
+    current_request_id,
+)
 from fb_common.service_auth import (
     SERVICE_KEY_HEADER,
     SERVICE_NAME_HEADER,
@@ -28,6 +33,7 @@ FORWARDED_REQUEST_HEADERS = {
     "accept",
     "accept-language",
     "user-agent",
+    "idempotency-key",
 }
 
 # Cabeceras de la respuesta que no deben copiarse tal cual
@@ -55,12 +61,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(RequestIdMiddleware, service_name="gateway")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Idempotency-Key", "X-Request-Id"],
+    expose_headers=["X-Request-Id", "Idempotent-Replay"],
 )
 
 
@@ -174,7 +182,7 @@ async def proxy(full_path: str, request: Request):
 
     headers[SERVICE_NAME_HEADER] = "gateway"
     headers[SERVICE_KEY_HEADER] = settings.OUTBOUND_KEYS[service]
-    headers["X-Request-Id"] = request.headers.get("x-request-id") or uuid.uuid4().hex
+    headers[REQUEST_ID_HEADER] = current_request_id() or uuid.uuid4().hex
 
     if request.client:
         headers["X-Forwarded-For"] = request.client.host

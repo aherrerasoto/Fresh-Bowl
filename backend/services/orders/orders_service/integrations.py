@@ -17,7 +17,7 @@ class InventoryClient:
         (str): ingredient_not_found / ingredient_unavailable / insufficient_stock.
         """
         try:
-            response = self.http.post( # Comunicación con Inventory
+            response = self.http.post(
                 "/internal/v1/ingredients/quote",
                 json={"items": items},
             )
@@ -35,15 +35,15 @@ class InventoryClient:
         raise ServiceUnavailable("inventory")
 
 
-class IdentityClient:
+class ClientsClient:
     def __init__(self, http: httpx.Client):
         self.http = http
 
     def client_exists(self, client_id: int) -> bool:
         try:
-            response = self.http.get(f"/internal/v1/clients/{client_id}") # Comunicación con Identity
-        except httpx.HTTPError as exc: #Control de fallos
-            raise ServiceUnavailable("identity") from exc
+            response = self.http.get(f"/internal/v1/clients/{client_id}")
+        except httpx.HTTPError as exc:
+            raise ServiceUnavailable("clients") from exc
 
         if response.status_code == 200:
             return True
@@ -51,11 +51,11 @@ class IdentityClient:
         if response.status_code == 404:
             return False
 
-        raise ServiceUnavailable("identity")
+        raise ServiceUnavailable("clients")
 
 
 _inventory_client = None
-_identity_client = None
+_clients_client = None
 
 
 def get_inventory_client() -> InventoryClient:
@@ -63,7 +63,7 @@ def get_inventory_client() -> InventoryClient:
 
     if _inventory_client is None:
         _inventory_client = InventoryClient(
-            build_sync_client(  # Comunicación protegida
+            build_sync_client(
                 settings.INVENTORY_URL,
                 "orders",
                 settings.OUTBOUND_KEYS["inventory"],
@@ -72,15 +72,15 @@ def get_inventory_client() -> InventoryClient:
     return _inventory_client
 
 
-def get_identity_client() -> IdentityClient:
-    global _identity_client
+def get_clients_client() -> ClientsClient:
+    global _clients_client
 
-    if _identity_client is None:
-        _identity_client = IdentityClient(
+    if _clients_client is None:
+        _clients_client = ClientsClient(
             build_sync_client(
-                settings.IDENTITY_URL,
+                settings.CLIENTS_URL,
                 "orders",
-                settings.OUTBOUND_KEYS["identity"],
+                settings.OUTBOUND_KEYS["clients"],
             )
         )
-    return _identity_client
+    return _clients_client

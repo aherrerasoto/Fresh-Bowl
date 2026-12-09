@@ -11,24 +11,24 @@
 
 ## 2. Matriz de secretos por servicio
 
-| Secreto | gateway | identity | inventory | orders | payments | graphql |
-|---|:-:|:-:|:-:|:-:|:-:|:-:|
-| `JWT_SECRET_KEY` (firma/verifica sesión) | verifica | **firma** | — | — | — | — |
-| `DATABASE_URL` | — | propia | propia | propia | propia | — |
-| `CALLER_KEYS` (quién puede llamarme) | — | gateway, orders | gateway, orders, graphql | gateway, payments, graphql | gateway | gateway |
-| `OUTBOUND_KEYS` (a quién llamo) | los 5 servicios | — | — | inventory, identity | orders | inventory, orders |
+| Secreto | gateway | auth | clients | inventory | orders | payments | graphql |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| `JWT_SECRET_KEY` (firma/verifica sesión) | verifica | **firma** | — | — | — | — | — |
+| `DATABASE_URL` | — | propia | propia | propia | propia | propia | — |
+| `CALLER_KEYS` (quién puede llamarme) | — | gateway | gateway, orders | gateway, orders, graphql | gateway, payments, graphql | gateway | gateway |
+| `OUTBOUND_KEYS` (a quién llamo) | los 6 servicios | — | — | — | inventory, clients | orders | inventory, orders |
 
 Observaciones:
 - El **Gateway no conoce ninguna URL de base de datos**, e inventory/orders/payments/graphql **no conocen la clave JWT**.
-- Solo `identity` y `gateway` comparten `JWT_SECRET_KEY` (HS256). Una mejora posible es firmar con clave asimétrica (RS256/ES256) para que el Gateway solo tenga la clave pública.
+- Solo `auth` y `gateway` comparten `JWT_SECRET_KEY` (HS256). Una mejora posible es firmar con clave asimétrica (RS256/ES256) para que el Gateway solo tenga la clave pública.
 
 ## 3. Identidades de servicio (aristas)
 
 | Llamador → Destino | Para qué |
 |---|---|
-| gateway → identity, inventory, orders, payments, graphql | Reenviar solicitudes de usuarios |
+| gateway → auth, clients, inventory, orders, payments, graphql | Reenviar solicitudes de usuarios |
 | orders → inventory | Cotizar ingredientes |
-| orders → identity | Validar `client_id` |
+| orders → clients | Validar `client_id` |
 | payments → orders | Leer y confirmar pedidos |
 | graphql → inventory, orders | Agregar datos |
 

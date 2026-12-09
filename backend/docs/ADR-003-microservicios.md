@@ -13,16 +13,17 @@ Extraer progresivamente los módulos a procesos independientes, conservando sus 
 
 | Servicio | Contenido original | Puerto | Base de datos |
 |---|---|---|---|
-| **identity** | `auth` + `clients` | 8001 | `identity.db` |
+| **auth** | `auth` | 8001 | `auth.db` |
+| **clients** | `clients` | 8006 | `clients.db` |
 | **inventory** | `inventory` | 8002 | `inventory.db` |
 | **orders** | `orders` | 8003 | `orders.db` |
 | **payments** | `payments` | 8004 | `payments.db` |
 | **graphql** | `graphql` | 8005 | ninguna (agrega por HTTP) |
 | **gateway** | `gateway` (middleware) | 8000 | ninguna |
 
-Los **cuatro servicios de dominio** son Identity, Inventory, Orders y Payments; GraphQL (agregación) y Gateway (borde) son componentes de infraestructura.
+Los **cinco servicios de dominio** son Auth, Clients, Inventory, Orders y Payments; GraphQL (agregación) y Gateway (borde) son componentes de infraestructura.
 
-*Por qué Auth y Clients juntos:* ambos tratan identidades de personas, comparten el ciclo de vida de datos personales y ninguno necesita al otro; separarlos añadiría un proceso más sin una frontera de datos real. Se pueden dividir más adelante sin cambiar sus rutas.
+*Por qué Auth y Clients separados (revisión Unidad 3):* Auth guarda credenciales y emite la sesión (dato crítico, solo lo conoce el Gateway por la firma JWT); Clients guarda fichas de contacto que consulta Orders. Tienen ciclos de vida, permisos y llamadores distintos, y la separación permite aislar los secretos: Clients no conoce la clave JWT ni Auth conoce a Orders. Las rutas públicas no cambian.
 
 ### 2.1 Decisiones clave
 

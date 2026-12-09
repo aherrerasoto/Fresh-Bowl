@@ -18,7 +18,7 @@ class Settings:
 
     # Direcciones de otros servicios (configuración, no secretos)
     INVENTORY_URL = os.getenv("INVENTORY_URL", "http://127.0.0.1:8002")
-    IDENTITY_URL = os.getenv("IDENTITY_URL", "http://127.0.0.1:8001")
+    CLIENTS_URL = os.getenv("CLIENTS_URL", "http://127.0.0.1:8006")
 
     # Precio base de la ensalada según tamaño (regla de negocio de Orders)
     SIZE_PRICES = {"normal": 5500, "grande": 7500}

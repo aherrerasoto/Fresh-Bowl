@@ -31,3 +31,4 @@ class PaymentResponse(BaseModel):
     payment_method: str
     status: str
     provider_reference: Optional[str]
+    request_id: Optional[str] = None

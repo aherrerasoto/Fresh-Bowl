@@ -19,7 +19,7 @@ class Settings:
     ORDERS_URL = os.getenv("ORDERS_URL", "http://127.0.0.1:8003")
 
     # Límites contra consultas abusivas
-    MAX_QUERY_DEPTH = int(os.getenv("GRAPHQL_MAX_DEPTH", "5"))
+    MAX_QUERY_DEPTH = int(os.getenv("GRAPHQL_MAX_DEPTH", "3"))
     MAX_ALIASES = int(os.getenv("GRAPHQL_MAX_ALIASES", "10"))
 
 

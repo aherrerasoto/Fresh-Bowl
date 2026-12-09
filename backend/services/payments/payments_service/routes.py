@@ -10,10 +10,10 @@ from payments_service.schemas import PaymentCreate, PaymentResponse
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
 
-STAFF = ("administrador", "tecnico") #Perfiles autorizados
+STAFF = ("administrador", "tecnico")
 
 
-@router.get( #Consultar todos los pagos
+@router.get(
     "/",
     response_model=list[PaymentResponse],
     dependencies=[Depends(require_roles(*STAFF))],
@@ -42,7 +42,7 @@ def create_payment(
     db: Session = Depends(get_db),
     orders=Depends(get_orders_client),
 ):
-    payment = service.create_payment(db, data, orders) #Procesamiento
+    payment = service.create_payment(db, data, orders)
 
     if payment == "payment_exists":
         raise HTTPException(

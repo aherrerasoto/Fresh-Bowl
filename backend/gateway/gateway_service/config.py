@@ -19,7 +19,8 @@ class Settings:
 
     # Direcciones de los servicios (red interna)
     SERVICE_URLS = {
-        "identity": os.getenv("IDENTITY_URL", "http://127.0.0.1:8001"),
+        "auth": os.getenv("AUTH_URL", "http://127.0.0.1:8001"),
+        "clients": os.getenv("CLIENTS_URL", "http://127.0.0.1:8006"),
         "inventory": os.getenv("INVENTORY_URL", "http://127.0.0.1:8002"),
         "orders": os.getenv("ORDERS_URL", "http://127.0.0.1:8003"),
         "payments": os.getenv("PAYMENTS_URL", "http://127.0.0.1:8004"),
@@ -28,8 +29,8 @@ class Settings:
 
     # Qué servicio atiende cada prefijo externo
     ROUTES = {
-        "/api/v1/auth": "identity",
-        "/api/v1/clients": "identity",
+        "/api/v1/auth": "auth",
+        "/api/v1/clients": "clients",
         "/api/v1/ingredients": "inventory",
         "/api/v1/orders": "orders",
         "/api/v1/payments": "payments",

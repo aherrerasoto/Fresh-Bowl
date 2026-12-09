@@ -2,6 +2,8 @@ from uuid import uuid4
 
 from sqlalchemy.orm import Session
 
+from fb_common.observability import current_request_id
+
 from payments_service.models import Payment
 from payments_service.schemas import PaymentCreate
 
@@ -59,6 +61,7 @@ def create_payment(db: Session, data: PaymentCreate, orders):
         payment_method=data.payment_method,
         status=payment_status,
         provider_reference=payment_result["reference"],
+        request_id=current_request_id(),
     )
 
     db.add(payment)

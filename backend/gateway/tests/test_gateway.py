@@ -88,7 +88,7 @@ def test_each_prefix_goes_to_its_own_service(client, upstream):
 
     for path, port in [
         ("/api/v1/auth/me", 8001),
-        ("/api/v1/clients/", 8001),
+        ("/api/v1/clients/", 8006),
         ("/api/v1/ingredients/", 8002),
         ("/api/v1/orders/", 8003),
         ("/api/v1/payments/", 8004),
@@ -116,7 +116,7 @@ def test_invalid_token_is_401(client, upstream):
 
 
 def test_token_signed_with_other_secret_is_401(client, upstream):
-    client.cookies.set("access_token", make_token(secret="otra-clave-distinta-1234567890"))
+    client.cookies.set("access_token", make_token(secret="otra-clave-distinta-1234567890-abcdef"))
 
     assert client.get("/api/v1/orders/").status_code == 401
 
@@ -223,7 +223,7 @@ def test_body_and_status_are_passed_through(client, upstream):
     assert '"a"' in response.json()["echo"]
 
 
-def test_set_cookie_from_identity_reaches_browser(client, upstream):
+def test_set_cookie_from_auth_reaches_browser(client, upstream):
     upstream.handler = lambda request: httpx.Response(
         200,
         json={"message": "ok"},
@@ -280,3 +280,63 @@ def test_cors_rejects_unknown_origin(client):
     )
 
     assert "access-control-allow-origin" not in response.headers
+
+
+# --------------------------------------------------- pedidos propios (U3)
+def test_policy_lets_authenticated_users_reach_own_orders():
+    assert get_required_roles("/api/v1/orders/mine", "GET") == [
+        "cliente", "tecnico", "administrador",
+    ]
+    assert get_required_roles("/api/v1/orders/15", "GET") == [
+        "cliente", "tecnico", "administrador",
+    ]
+
+
+def test_order_list_stays_staff_only_in_gateway():
+    assert get_required_roles("/api/v1/orders/", "GET") == ["administrador", "tecnico"]
+
+
+def test_client_session_reaches_orders_mine(client, upstream):
+    login_as(client, "cliente")
+
+    response = client.get("/api/v1/orders/mine")
+
+    assert response.status_code == 200
+    assert upstream.requests[0].url.port == 8003
+    assert upstream.requests[0].headers["x-user-role"] == "cliente"
+
+
+def test_idempotency_key_is_forwarded_to_orders(client, upstream):
+    client.post("/api/v1/orders/", json={}, headers={"Idempotency-Key": "clave-reintento-001"})
+
+    assert upstream.requests[0].headers["idempotency-key"] == "clave-reintento-001"
+
+
+# ------------------------------------------------------------ correlación
+def test_gateway_generates_request_id_and_forwards_it(client, upstream):
+    response = client.get("/api/v1/ingredients/")
+
+    rid = response.headers["X-Request-Id"]
+    assert len(rid) == 32
+    assert upstream.requests[0].headers["x-request-id"] == rid
+
+
+def test_gateway_respects_valid_client_request_id(client, upstream):
+    response = client.get("/api/v1/ingredients/", headers={"X-Request-Id": "ui-corr-0100-abcdef"})
+
+    assert response.headers["X-Request-Id"] == "ui-corr-0100-abcdef"
+    assert upstream.requests[0].headers["x-request-id"] == "ui-corr-0100-abcdef"
+
+
+def test_gateway_rejects_forged_request_id(client, upstream):
+    response = client.get("/api/v1/ingredients/", headers={"X-Request-Id": "x y;z"})
+
+    assert response.headers["X-Request-Id"] != "x y;z"
+    assert upstream.requests[0].headers["x-request-id"] == response.headers["X-Request-Id"]
+
+
+def test_blocked_request_still_carries_request_id(client):
+    response = client.get("/api/v1/orders/")
+
+    assert response.status_code == 401
+    assert len(response.headers["X-Request-Id"]) >= 8

@@ -27,6 +27,16 @@ async def get_orders_data(orders) -> list[dict]:
             "status": order["status"],
             "delivery_method": order["delivery_method"],
             "total": order["total"],
+            "request_id": order.get("request_id"),
+            "items": [
+                {
+                    "ingredient_id": item["ingredient_id"],
+                    "ingredient_name": item["ingredient_name"],
+                    "quantity": item["quantity"],
+                    "subtotal": item["subtotal"],
+                }
+                for item in order.get("items", [])
+            ],
         }
         for order in data
     ]
@@ -44,3 +54,8 @@ async def get_dashboard_data(inventory, orders) -> dict:
         "total_orders": summary["total_orders"],
         "total_sales": summary["total_sales"],
     }
+
+
+async def get_recent_orders_data(orders, limit: int) -> list[dict]:
+    data = await get_orders_data(orders)
+    return data[:limit]  # Orders devuelve del más reciente al más antiguo

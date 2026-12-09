@@ -14,37 +14,42 @@ flowchart LR
     GW["API Gateway<br/>proxy inverso + JWT + políticas"]
 
     subgraph RED["Red interna (sin puertos al host)"]
-        ID["Identity<br/>auth + clientes"]
+        AU["Auth<br/>usuarios y sesión"]
+        CL["Clients<br/>fichas de clientes"]
         INV["Inventory<br/>ingredientes"]
         ORD["Orders<br/>pedidos"]
         PAY["Payments<br/>pagos"]
         GQL["GraphQL<br/>agregación"]
         V["Vault<br/>secretos"]
-        D1[("identity.db")]
+        D1[("auth.db")]
+        D5[("clients.db")]
         D2[("inventory.db")]
         D3[("orders.db")]
         D4[("payments.db")]
     end
 
     NAV -- "HTTP + cookie HttpOnly" --> GW
-    GW -- "HTTP + clave gateway→X" --> ID
+    GW -- "HTTP + clave gateway→X" --> AU
+    GW --> CL
     GW --> INV
     GW --> ORD
     GW --> PAY
     GW --> GQL
 
     ORD -- "HTTP: cotizar" --> INV
-    ORD -- "HTTP: validar cliente" --> ID
+    ORD -- "HTTP: validar cliente" --> CL
     PAY -- "HTTP: leer / confirmar pedido" --> ORD
     GQL -- "HTTP: ingredientes" --> INV
     GQL -- "HTTP: pedidos / resumen" --> ORD
 
-    ID --- D1
+    AU --- D1
+    CL --- D5
     INV --- D2
     ORD --- D3
     PAY --- D4
 
-    V -. "token y política propios" .-> ID
+    V -. "token y política propios" .-> AU
+    V -.-> CL
     V -.-> INV
     V -.-> ORD
     V -.-> PAY
@@ -64,7 +69,8 @@ flowchart TB
             GWC["gateway :8000"]
         end
         subgraph INTERNAL["Red internal (internal: true)"]
-            C1["identity :8001<br/>vol. identity-data"]
+            C1["auth :8001<br/>vol. auth-data"]
+            C6["clients :8006<br/>vol. clients-data"]
             C2["inventory :8002<br/>vol. inventory-data"]
             C3["orders :8003<br/>vol. orders-data"]
             C4["payments :8004<br/>vol. payments-data"]
@@ -75,12 +81,12 @@ flowchart TB
     end
     USER["Usuario"] --> FE
     USER --> GWC
-    GWC --> C1 & C2 & C3 & C4 & C5
+    GWC --> C1 & C6 & C2 & C3 & C4 & C5
 ```
 
 ## 3. Diagramas de clases por servicio
 
-### 3.1 Identity (identity.db)
+### 3.1 Auth (auth.db) y Clients (clients.db)
 
 ```mermaid
 classDiagram
@@ -144,7 +150,10 @@ classDiagram
 classDiagram
     class Order {
         +int id
-        +int client_id  «ref. lógica a Identity, sin FK»
+        +int client_id  «ref. lógica a Clients, sin FK»
+        +int owner_user_id  «ref. lógica a Auth; sale de la sesión, no del cuerpo»
+        +str idempotency_key  «única por propietario»
+        +str request_id  «correlación con la solicitud»
         +str customer_name
         +str customer_email
         +str customer_phone
@@ -198,7 +207,7 @@ classDiagram
     class OrderItem
     class Payment
 
-    Client "0..1" <.. "0..*" Order : client_id (valida Identity)
+    Client "0..1" <.. "0..*" Order : client_id (valida Clients)
     Ingredient "1" <.. "0..*" OrderItem : ingredient_id (cotiza Inventory)
     Order "1" *-- "1..*" OrderItem
     Order "1" <.. "0..1" Payment : order_id (consulta Orders)
@@ -222,7 +231,7 @@ sequenceDiagram
     participant GW as Gateway
     participant OR as Orders
     participant IN as Inventory
-    participant ID as Identity
+    participant ID as Clients
     participant PA as Payments
 
     U->>FE: Confirmar pedido
@@ -230,7 +239,7 @@ sequenceDiagram
     GW->>GW: política: ruta pública
     GW->>OR: POST /api/v1/orders/ + clave gateway→orders
     opt viene client_id
-        OR->>ID: GET /internal/v1/clients/{id} + clave orders→identity
+        OR->>ID: GET /internal/v1/clients/{id} + clave orders→clients
         ID-->>OR: 200 / 404
     end
     OR->>IN: POST /internal/v1/ingredients/quote + clave orders→inventory
@@ -256,7 +265,7 @@ sequenceDiagram
 sequenceDiagram
     actor A as Administrador
     participant GW as Gateway
-    participant ID as Identity
+    participant ID as Auth
     participant OR as Orders
 
     A->>GW: POST /api/v1/auth/login
@@ -331,4 +340,53 @@ flowchart LR
     A --> U7
     A --> U8["Administrar ingredientes"]
     A --> U9["Administrar clientes"]
+```
+
+
+### 5.4 Pedido propio, denegación de pedido ajeno e idempotencia (Unidad 3)
+
+```mermaid
+sequenceDiagram
+    actor C as Cliente (sesión)
+    participant FE as Frontend
+    participant GW as Gateway
+    participant OR as Orders
+
+    FE->>GW: POST /orders/ + Idempotency-Key K + X-Request-Id R (cookie)
+    GW->>GW: valida JWT → X-User-Id=7, rol cliente
+    GW->>OR: POST + X-User-Id=7 + K + R (sin cookie)
+    OR->>OR: propietario = 7 (de la identidad, nunca del cuerpo)
+    OR->>OR: ¿existe (7, K)? no → crea pedido (request_id=R)
+    OR-->>FE: 201 pedido #10
+
+    Note over FE,OR: corte de red: el navegador reintenta con la MISMA clave K
+    FE->>GW: POST /orders/ + K
+    GW->>OR: POST + X-User-Id=7 + K
+    OR->>OR: existe (7, K) y mismo contenido → no cotiza ni descuenta
+    OR-->>FE: 200 pedido #10 + Idempotent-Replay: true
+
+    FE->>GW: GET /orders/11 (pedido de otra persona)
+    GW->>OR: GET + X-User-Id=7
+    OR->>OR: owner_user_id(11)=8 ≠ 7 y rol cliente
+    OR-->>FE: 403 «No tiene permiso para ver un pedido que no es suyo»
+```
+
+### 5.5 Correlación de una solicitud
+
+```mermaid
+sequenceDiagram
+    participant FE as Navegador
+    participant GW as Gateway
+    participant OR as Orders
+    participant IN as Inventory
+    participant DB as orders.db
+
+    FE->>GW: X-Request-Id: ui-7f3a…
+    GW->>GW: valida formato (8–64, [A-Za-z0-9._-]) o genera uno
+    GW->>OR: mismo X-Request-Id
+    OR->>IN: mismo X-Request-Id (hook httpx)
+    OR->>DB: orders.request_id = ui-7f3a…
+    OR-->>GW: 201
+    GW-->>FE: 201 + X-Request-Id (pie de la pantalla y «código de seguimiento»)
+    Note over GW,IN: cada servicio escribe request_id=… en su log de acceso
 ```

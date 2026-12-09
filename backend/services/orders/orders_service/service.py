@@ -1,5 +1,11 @@
+import hashlib
+import json
+
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+
+from fb_common.observability import current_request_id
 
 from orders_service.config import settings
 from orders_service.models import Order, OrderItem
@@ -8,6 +14,15 @@ from orders_service.schemas import OrderCreate, OrderStatusUpdate
 
 def get_orders(db: Session):
     return db.query(Order).order_by(Order.id.desc()).all()
+
+
+def get_orders_by_owner(db: Session, user_id: int):
+    return (
+        db.query(Order)
+        .filter(Order.owner_user_id == user_id)
+        .order_by(Order.id.desc())
+        .all()
+    )
 
 
 def get_order(db: Session, order_id: int):
@@ -26,14 +41,67 @@ def get_summary(db: Session) -> dict:
     return {"total_orders": total_orders, "total_sales": total_sales or 0}
 
 
-def create_order(db: Session, data: OrderCreate, inventory, identity):
+def request_hash(data: OrderCreate) -> str:
+    payload = json.dumps(data.model_dump(), sort_keys=True, default=str)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def find_by_idempotency(db: Session, owner_user_id, key: str):
+    query = db.query(Order).filter(Order.idempotency_key == key)
+
+    if owner_user_id is None:
+        query = query.filter(Order.owner_user_id.is_(None))
+    else:
+        query = query.filter(Order.owner_user_id == owner_user_id)
+
+    return query.first()
+
+
+def create_order(
+    db: Session,
+    data: OrderCreate,
+    inventory,
+    clients,
+    owner_user_id=None,
+    idempotency_key=None,
+):
     """Crea un pedido.
 
     Orders solo es dueño de sus pedidos. Para validar al cliente y calcular
-    precios consulta a Identity e Inventory por HTTP (nunca por base de datos).
+    precios consulta a Clients e Inventory por HTTP (nunca por base de datos).
+
+    Idempotencia: si llega una clave ya usada por el mismo propietario con el
+    mismo contenido se devuelve el pedido original (tupla (pedido, True)) sin
+    descontar nada otra vez; con contenido distinto se devuelve
+    "idempotency_conflict". El retorno es siempre (resultado, repetido).
     """
+    digest = request_hash(data)
+
+    if idempotency_key:
+        previous = find_by_idempotency(db, owner_user_id, idempotency_key)
+
+        if previous is not None:
+            if previous.request_hash != digest:
+                return "idempotency_conflict", False
+            return previous, True
+
+    try:
+        result = _build_order(db, data, inventory, clients, owner_user_id, idempotency_key, digest)
+    except IntegrityError:
+        # Dos reintentos simultáneos con la misma clave: gana el primero
+        db.rollback()
+        previous = find_by_idempotency(db, owner_user_id, idempotency_key)
+
+        if previous is None:
+            raise
+        return previous, True
+
+    return result, False
+
+
+def _build_order(db, data, inventory, clients, owner_user_id, idempotency_key, digest):
     if data.client_id is not None:
-        if not identity.client_exists(data.client_id):
+        if not clients.client_exists(data.client_id):
             return "client_not_found"
 
     if data.delivery_method == "despacho" and not data.delivery_address:
@@ -70,6 +138,10 @@ def create_order(db: Session, data: OrderCreate, inventory, identity):
 
     order = Order(
         client_id=data.client_id,
+        owner_user_id=owner_user_id,
+        idempotency_key=idempotency_key,
+        request_hash=digest,
+        request_id=current_request_id(),
         customer_name=data.customer_name,
         customer_email=data.customer_email,
         customer_phone=data.customer_phone,

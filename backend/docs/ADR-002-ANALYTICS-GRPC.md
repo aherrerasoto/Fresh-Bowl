@@ -45,7 +45,7 @@ Se trata de una agregación de indicadores básicos. No existe todavía analíti
 
 ### 3.1 Justificación (actualizada)
 
-Fresh Bowl ya es una arquitectura distribuida: Orders llama a Inventory e Identity, Payments llama a Orders y GraphQL agrega Inventory y Orders por HTTP. La versión anterior descartaba gRPC porque "no existían microservicios"; **ese argumento ya no aplica**. Se mantiene la decisión por otras razones:
+Fresh Bowl ya es una arquitectura distribuida: Orders llama a Inventory y Clients, Payments llama a Orders y GraphQL agrega Inventory y Orders por HTTP. La versión anterior descartaba gRPC porque "no existían microservicios"; **ese argumento ya no aplica**. Se mantiene la decisión por otras razones:
 
 1. **Baja frecuencia y bajo volumen:** una llamada interna por pedido o por pago, no miles por segundo.
 2. **Contratos simples ya definidos** con Pydantic/OpenAPI en cada servicio.

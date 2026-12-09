@@ -1,7 +1,7 @@
 """Prueba de humo contra el stack levantado con Docker Compose.
 
     docker compose up --build -d
-    docker compose exec identity python -m identity_service.create_admin \
+    docker compose exec auth python -m auth_service.create_admin \
         --name Admin --email admin@freshbowl.cl --password FreshBowl123
     python scripts/smoke_test.py
 
@@ -61,7 +61,7 @@ with httpx.Client(timeout=10) as http:
               r.status_code == 200 and r.json()["data"]["dashboard"]["totalOrders"] >= 1)
 
     # 6. Los servicios internos NO son accesibles desde el host
-    for name, port in [("identity", 8001), ("inventory", 8002), ("orders", 8003),
+    for name, port in [("auth", 8001), ("clients", 8006), ("inventory", 8002), ("orders", 8003),
                        ("payments", 8004), ("graphql", 8005)]:
         try:
             httpx.get(f"http://127.0.0.1:{port}/health", timeout=2)

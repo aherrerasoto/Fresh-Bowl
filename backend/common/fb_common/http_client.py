@@ -3,6 +3,10 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from fb_common.observability import (
+    propagate_request_id_async,
+    propagate_request_id_sync,
+)
 from fb_common.service_auth import SERVICE_KEY_HEADER, SERVICE_NAME_HEADER
 
 
@@ -23,11 +27,17 @@ def client_kwargs(base_url: str, caller: str, key: str, timeout: float = 5.0) ->
 
 
 def build_sync_client(base_url: str, caller: str, key: str, timeout: float = 5.0):
-    return httpx.Client(**client_kwargs(base_url, caller, key, timeout))
+    return httpx.Client(
+        **client_kwargs(base_url, caller, key, timeout),
+        event_hooks={"request": [propagate_request_id_sync]},
+    )
 
 
 def build_async_client(base_url: str, caller: str, key: str, timeout: float = 5.0):
-    return httpx.AsyncClient(**client_kwargs(base_url, caller, key, timeout))
+    return httpx.AsyncClient(
+        **client_kwargs(base_url, caller, key, timeout),
+        event_hooks={"request": [propagate_request_id_async]},
+    )
 
 
 def error_code(response: httpx.Response):

@@ -174,7 +174,7 @@ Respuesta 200:
 
 Errores: `404` y `409` con `{"detail": {"code": "ingredient_not_found | ingredient_unavailable | insufficient_stock", "message": "..."}}`.
 
-### 4.2 Identity – verificar cliente (llamador: orders)
+### 4.2 Clients – verificar cliente (llamador: orders)
 
 `GET /internal/v1/clients/{id}` → `200 {"id": 1, "active": true}` · `404` si no existe o está inactivo.
 

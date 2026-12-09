@@ -15,9 +15,9 @@ rand() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 JWT_SECRET="$(rand)"
 
 # Claves por arista (llamador -> destino)
-GW_IDENTITY="$(rand)"; GW_INVENTORY="$(rand)"; GW_ORDERS="$(rand)"
+GW_AUTH="$(rand)"; GW_CLIENTS="$(rand)"; GW_INVENTORY="$(rand)"; GW_ORDERS="$(rand)"
 GW_PAYMENTS="$(rand)"; GW_GRAPHQL="$(rand)"
-ORD_INVENTORY="$(rand)"; ORD_IDENTITY="$(rand)"
+ORD_INVENTORY="$(rand)"; ORD_CLIENTS="$(rand)"
 PAY_ORDERS="$(rand)"
 GQL_INVENTORY="$(rand)"; GQL_ORDERS="$(rand)"
 
@@ -33,10 +33,14 @@ put() { # servicio, resto de pares clave=valor
   chmod 444 "/tokens/$svc/token"
 }
 
-put identity \
-  DATABASE_URL="sqlite:////app/data/identity.db" \
+put auth \
+  DATABASE_URL="sqlite:////app/data/auth.db" \
   JWT_SECRET_KEY="$JWT_SECRET" \
-  CALLER_KEYS="{\"gateway\":\"$GW_IDENTITY\",\"orders\":\"$ORD_IDENTITY\"}"
+  CALLER_KEYS="{\"gateway\":\"$GW_AUTH\"}"
+
+put clients \
+  DATABASE_URL="sqlite:////app/data/clients.db" \
+  CALLER_KEYS="{\"gateway\":\"$GW_CLIENTS\",\"orders\":\"$ORD_CLIENTS\"}"
 
 put inventory \
   DATABASE_URL="sqlite:////app/data/inventory.db" \
@@ -45,7 +49,7 @@ put inventory \
 put orders \
   DATABASE_URL="sqlite:////app/data/orders.db" \
   CALLER_KEYS="{\"gateway\":\"$GW_ORDERS\",\"payments\":\"$PAY_ORDERS\",\"graphql\":\"$GQL_ORDERS\"}" \
-  OUTBOUND_KEYS="{\"inventory\":\"$ORD_INVENTORY\",\"identity\":\"$ORD_IDENTITY\"}"
+  OUTBOUND_KEYS="{\"inventory\":\"$ORD_INVENTORY\",\"clients\":\"$ORD_CLIENTS\"}"
 
 put payments \
   DATABASE_URL="sqlite:////app/data/payments.db" \
@@ -59,6 +63,6 @@ put graphql \
 # El Gateway NO recibe credenciales de bases de datos
 put gateway \
   JWT_SECRET_KEY="$JWT_SECRET" \
-  OUTBOUND_KEYS="{\"identity\":\"$GW_IDENTITY\",\"inventory\":\"$GW_INVENTORY\",\"orders\":\"$GW_ORDERS\",\"payments\":\"$GW_PAYMENTS\",\"graphql\":\"$GW_GRAPHQL\"}"
+  OUTBOUND_KEYS="{\"auth\":\"$GW_AUTH\",\"clients\":\"$GW_CLIENTS\",\"inventory\":\"$GW_INVENTORY\",\"orders\":\"$GW_ORDERS\",\"payments\":\"$GW_PAYMENTS\",\"graphql\":\"$GW_GRAPHQL\"}"
 
-echo "Vault inicializado: 6 políticas, 6 tokens, secretos diferenciados."
+echo "Vault inicializado: 7 políticas, 7 tokens, secretos diferenciados."

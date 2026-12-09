@@ -24,6 +24,10 @@ class FakeOrders:
                 "status": "pendiente",
                 "delivery_method": "retiro",
                 "total": 3600,
+                "request_id": "ui-corr-0300-abcdef",
+                "items": [
+                    {"ingredient_id": 1, "ingredient_name": "Pollo", "quantity": 2, "subtotal": 3600},
+                ],
             },
             {
                 "id": 1,
@@ -31,6 +35,10 @@ class FakeOrders:
                 "status": "cancelado",
                 "delivery_method": "despacho",
                 "total": 1200,
+                "request_id": None,
+                "items": [
+                    {"ingredient_id": 99, "ingredient_name": "Retirado", "quantity": 1, "subtotal": 1200},
+                ],
             },
         ]
 

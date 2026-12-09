@@ -5,10 +5,10 @@ from helpers import (
     GATEWAY,
     GRAPHQL,
     PAYMENTS,
-    DownIdentity,
+    DownClients,
     DownInventory,
 )
-from orders_service.integrations import get_identity_client, get_inventory_client
+from orders_service.integrations import get_clients_client, get_inventory_client
 from orders_service.main import app
 from test_orders import create_test_order, order_data
 
@@ -22,16 +22,16 @@ def test_inventory_down_returns_503(client):
     assert "inventory" in response.json()["detail"]
 
 
-def test_identity_down_returns_503_when_client_is_given(client):
-    app.dependency_overrides[get_identity_client] = lambda: DownIdentity()
+def test_clients_down_returns_503_when_client_is_given(client):
+    app.dependency_overrides[get_clients_client] = lambda: DownClients()
 
     response = client.post("/api/v1/orders/", json=order_data(client_id=1))
 
     assert response.status_code == 503
 
 
-def test_guest_order_does_not_need_identity(client):
-    app.dependency_overrides[get_identity_client] = lambda: DownIdentity()
+def test_guest_order_does_not_need_clients(client):
+    app.dependency_overrides[get_clients_client] = lambda: DownClients()
 
     response = client.post("/api/v1/orders/", json=order_data())
 

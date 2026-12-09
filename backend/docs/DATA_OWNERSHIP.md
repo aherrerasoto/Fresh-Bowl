@@ -6,8 +6,8 @@ Principio: **cada dato tiene un único servicio dueño. Solo el dueño lo lee o 
 
 | Dato | Dueño | Base de datos | Quién más lo necesita | Cómo lo obtiene |
 |---|---|---|---|---|
-| Usuarios y contraseñas (hash) | Identity | `identity.db` | Gateway (solo valida el JWT) | No lee datos: verifica la firma del token |
-| Clientes | Identity | `identity.db` | Orders | `GET /internal/v1/clients/{id}` |
+| Usuarios y contraseñas (hash) | Auth | `auth.db` | Gateway (solo valida el JWT) | No lee datos: verifica la firma del token |
+| Clientes (fichas) | Clients | `clients.db` | Orders | `GET /internal/v1/clients/{id}` |
 | Ingredientes, precios, stock | Inventory | `inventory.db` | Orders, GraphQL | `POST /internal/v1/ingredients/quote`, `GET /api/v1/ingredients/` |
 | Pedidos e ítems | Orders | `orders.db` | Payments, GraphQL | `GET/PATCH /internal/v1/orders/...` |
 | Pagos | Payments | `payments.db` | — | — |
@@ -18,7 +18,7 @@ Principio: **cada dato tiene un único servicio dueño. Solo el dueño lo lee o 
 | Antes (monolito) | Ahora |
 |---|---|
 | Una sola `freshbowl.db` compartida | Una base por servicio, con volumen propio |
-| `orders.service` leía las tablas `ingredients` y `clients` | Orders pide precios a Inventory y valida clientes en Identity por HTTP |
+| `orders.service` leía las tablas `ingredients` y `clients` | Orders pide precios a Inventory y valida clientes en Clients por HTTP |
 | `payments.service` leía y modificaba la tabla `orders` | Payments consulta y confirma pedidos mediante la API interna de Orders |
 | `graphql/resolvers.py` consultaba SQLAlchemy directamente | GraphQL llama por HTTP a Inventory y Orders; no tiene base de datos |
 | Claves foráneas entre dominios | Solo referencias lógicas (`client_id`, `ingredient_id`, `order_id`) |

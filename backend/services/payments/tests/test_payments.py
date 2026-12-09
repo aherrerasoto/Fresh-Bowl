@@ -136,3 +136,15 @@ def test_payment_not_saved_if_order_cannot_be_confirmed(client):
 
     assert first.status_code == 503
     assert listing.json() == []
+
+
+def test_payment_stores_request_id_for_traceability(client):
+    response = client.post(
+        "/api/v1/payments/",
+        json={"order_id": 1, "payment_method": "tarjeta"},
+        headers={"X-Request-Id": "ui-corr-0200-abcdef"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["request_id"] == "ui-corr-0200-abcdef"
+    assert response.headers["X-Request-Id"] == "ui-corr-0200-abcdef"
